@@ -1,0 +1,22 @@
+# Rahasia: jangan pernah di-commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_*
+secrets/
+config.local.*
+
+# Dependensi dan hasil build
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+*.pyc
+
+# Log dan sistem
+*.log
+.DS_Store
+Thumbs.db
