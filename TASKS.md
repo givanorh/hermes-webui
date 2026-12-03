@@ -9,3 +9,5 @@ Format: [status] judul | pemilik | branch
 [todo] Uji alur PR pertama dari Codex di PC | codex | codex/setup
 
 [review] Patch Hermes Orange theme + redesign halaman Models (patches/) | hermes | hermes/hermes-orange-patch
+
+[review] Selaraskan halaman MCP dan navigasi dengan Hermes Orange | codex | codex/mcp-orange
