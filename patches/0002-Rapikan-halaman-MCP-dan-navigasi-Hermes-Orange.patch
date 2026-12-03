@@ -1,0 +1,923 @@
+From cf46d8587da84d79e62789b6ff738b5b4a084fd2 Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 21:48:12 +0700
+Subject: [PATCH] Rapikan halaman MCP dan navigasi Hermes Orange
+
+---
+ web/src/App.tsx                         |   7 +-
+ web/src/contexts/PageHeaderProvider.tsx |   2 +
+ web/src/pages/McpPage.tsx               | 380 ++++++++++++------------
+ web/src/pages/mcp-page.css              | 321 ++++++++++++++++++++
+ web/src/themes/presets.ts               |  26 ++
+ 5 files changed, 541 insertions(+), 195 deletions(-)
+ create mode 100644 web/src/pages/mcp-page.css
+
+diff --git a/web/src/App.tsx b/web/src/App.tsx
+index 0553271d4c..92469053cd 100644
+--- a/web/src/App.tsx
++++ b/web/src/App.tsx
+@@ -612,10 +612,9 @@ export default function App() {
+               >
+                 <PluginSlot name="header-left" />
+ 
+-                <Typography className="font-bold text-[1.125rem] leading-[0.95] tracking-[0.0525rem] text-midground uppercase">
+-                  Hermes
+-                  <br />
+-                  Agent
++                <span className="dashboard-brand-icon hidden" aria-hidden="true"><Sparkles /></span>
++                <Typography className="dashboard-wordmark font-bold text-[1.125rem] leading-[0.95] tracking-[0.0525rem] text-midground uppercase">
++                  Hermes<br />{" "}Agent
+                 </Typography>
+               </div>
+ 
+diff --git a/web/src/contexts/PageHeaderProvider.tsx b/web/src/contexts/PageHeaderProvider.tsx
+index 3501383f4c..663dcf12b8 100644
+--- a/web/src/contexts/PageHeaderProvider.tsx
++++ b/web/src/contexts/PageHeaderProvider.tsx
+@@ -36,6 +36,7 @@ export function PageHeaderProvider({
+ 
+   const isChatRoute = pathname === "/chat" || pathname === "/chat/";
+   const isModelsRoute = pathname === "/models" || pathname === "/models/";
++  const isMcpRoute = pathname === "/mcp" || pathname === "/mcp/";
+   /** Env jump-nav is wide — stack below title on small screens so KEYS stays readable. */
+   const isEnvRoute =
+     pathname === "/env" || pathname.startsWith("/env/");
+@@ -84,6 +85,7 @@ export function PageHeaderProvider({
+                 className={cn(
+                   "font-expanded min-w-0 text-sm font-bold tracking-[0.08em] text-midground",
+                   isModelsRoute && "models-page-heading",
++                  isMcpRoute && "mcp-page-heading",
+                   afterTitle && isEnvRoute
+                     ? "max-w-full sm:min-w-0 sm:shrink sm:truncate"
+                     : afterTitle
+diff --git a/web/src/pages/McpPage.tsx b/web/src/pages/McpPage.tsx
+index 773479abbb..12ba2073b2 100644
+--- a/web/src/pages/McpPage.tsx
++++ b/web/src/pages/McpPage.tsx
+@@ -1,10 +1,9 @@
+ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+-import { KeyRound, Package, Power, Server, Trash2, X, Zap } from "lucide-react";
++import { KeyRound, Package, Plug, Plus, Power, Search, Server, Trash2, X, Zap } from "lucide-react";
+ import { Badge } from "@nous-research/ui/ui/components/badge";
+ import { Button } from "@nous-research/ui/ui/components/button";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+-import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+ import { api } from "@/lib/api";
+ import type {
+   McpCatalogDiagnostic,
+@@ -29,6 +28,7 @@ import {
+ } from "@/lib/mcp-server-create";
+ import { completeMcpDashboardOAuth } from "@/lib/mcp-dashboard-oauth";
+ import { errorMessage } from "@/lib/api-error";
++import "./mcp-page.css";
+ 
+ function isHttpUrl(value: string): boolean {
+   return /^https?:\/\//i.test(value.trim());
+@@ -47,6 +47,7 @@ const TRANSPORT_TONE: Record<string, "success" | "warning" | "secondary"> = {
+ export default function McpPage() {
+   const [servers, setServers] = useState<McpServer[]>([]);
+   const [catalog, setCatalog] = useState<McpCatalogEntry[]>([]);
++  const [catalogQuery, setCatalogQuery] = useState("");
+   const [diagnostics, setDiagnostics] = useState<McpCatalogDiagnostic[]>([]);
+   const [loading, setLoading] = useState(true);
+   const { toast, showToast } = useToast();
+@@ -298,17 +299,18 @@ export default function McpPage() {
+   useLayoutEffect(() => {
+     setEnd(
+       <Button
+-        className="uppercase"
++        className="mcp-primary-action"
+         size="sm"
++        prefix={<Plus aria-hidden="true" />}
+         onClick={() => setCreateModalOpen(true)}
+       >
+-        Add Server
++        Add server
+       </Button>,
+     );
+     return () => {
+       setEnd(null);
+     };
+-  }, [setEnd, loading]);
++  }, [setEnd]);
+ 
+   if (loading) {
+     return (
+@@ -323,8 +325,15 @@ export default function McpPage() {
+     (diagnosticsByName[d.name] ??= []).push(d);
+   });
+ 
++  const query = catalogQuery.trim().toLowerCase();
++  const filteredCatalog = catalog.filter((entry) =>
++    [entry.name, entry.description, entry.transport, entry.url].some(
++      (value) => value?.toLowerCase().includes(query),
++    ),
++  );
++
+   return (
+-    <div className="flex flex-col gap-6">
++    <div className="mcp-page">
+       <Toast toast={toast} />
+ 
+       <DeleteConfirmDialog
+@@ -353,7 +362,7 @@ export default function McpPage() {
+           <div
+             className={cn(
+               themedBody,
+-              "relative w-full max-w-lg border border-border bg-card shadow-2xl flex flex-col",
++              "mcp-dialog relative w-full max-w-lg border border-border bg-card shadow-2xl flex flex-col",
+             )}
+           >
+             <Button
+@@ -519,7 +528,7 @@ export default function McpPage() {
+           <div
+             className={cn(
+               themedBody,
+-              "relative w-full max-w-lg border border-border bg-card shadow-2xl flex flex-col",
++              "mcp-dialog relative w-full max-w-lg border border-border bg-card shadow-2xl flex flex-col",
+             )}
+           >
+             <Button
+@@ -588,40 +597,31 @@ export default function McpPage() {
+         </div>
+       )}
+ 
+-      {/* ── Your MCP servers ── */}
+-      <div className="flex flex-col gap-3">
+-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+-          <H2
+-            variant="sm"
+-            className="flex items-center gap-2 text-muted-foreground"
+-          >
+-            <Server className="h-4 w-4" />
+-            Your MCP servers ({servers.length})
+-          </H2>
++      <section className="mcp-panel mcp-hero" aria-labelledby="mcp-intro-title">
++        <div className="mcp-hero-icon" aria-hidden="true"><Plug /></div>
++        <div>
++          <h2 id="mcp-intro-title">MCP servers</h2>
++          <p>Connect tools and services to Hermes.</p>
+         </div>
++        <dl className="mcp-overview-metrics">
++          <div><dt>Configured</dt><dd>{servers.length}</dd></div>
++          <div><dt>In catalog</dt><dd>{catalog.length}</dd></div>
++        </dl>
++      </section>
+ 
+-        {restartNote && <p className="text-xs text-warning">{restartNote}</p>}
++      <section className="mcp-section" aria-labelledby="mcp-servers-title">
++        <h2 id="mcp-servers-title" className="mcp-section-title">Your servers</h2>
++        {restartNote && <p className="text-sm text-warning" role="status">{restartNote}</p>}
+ 
+         {servers.length === 0 && (
+-          <Card>
+-            <CardContent className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
+-              <p>
+-                No MCP servers yet. MCP servers give the agent extra tools (GitHub, databases,
+-                browsers…). Pick one from the catalog below, or click Add Server at the top of the page.
+-              </p>
+-              <Button
+-                size="sm"
+-                onClick={() =>
+-                  document
+-                    .getElementById("mcp-catalog")
+-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+-                }
+-                prefix={<Package className="h-3.5 w-3.5" />}
+-              >
+-                Browse catalog
+-              </Button>
+-            </CardContent>
+-          </Card>
++          <div className="mcp-panel mcp-empty mcp-empty-servers">
++            <div className="mcp-card-icon" aria-hidden="true"><Server /></div>
++            <div>
++              <h3>No servers configured</h3>
++              <p>Choose a server from the catalog or add a custom server.</p>
++            </div>
++            <a className="mcp-text-action" href="#mcp-catalog">Browse catalog</a>
++          </div>
+         )}
+ 
+         {servers.map((server) => {
+@@ -629,18 +629,16 @@ export default function McpPage() {
+           const result = testResults[server.name];
+ 
+           return (
+-            <Card key={server.name}>
++            <Card key={server.name} className="mcp-panel">
+               <CardContent
+                 className={cn(
+-                  "flex items-start gap-4 py-4",
++                  "mcp-server-row",
+                   !server.enabled && "opacity-60",
+                 )}
+               >
+                 <div className="flex-1 min-w-0">
+-                  <div className="flex items-center gap-2 mb-1">
+-                    <span className="font-medium text-sm truncate">
+-                      {server.name}
+-                    </span>
++                  <div className="mcp-card-heading">
++                    <h3>{server.name}</h3>
+                     <Badge
+                       tone={TRANSPORT_TONE[server.transport] ?? "secondary"}
+                     >
+@@ -654,7 +652,7 @@ export default function McpPage() {
+                     )}
+                     {!server.enabled && <Badge tone="outline">disabled</Badge>}
+                   </div>
+-                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
++                  <div className="mcp-server-meta text-muted-foreground">
+                     {server.transport === "http" ? (
+                       <span className="font-mono truncate">
+                         {server.url ?? "—"}
+@@ -691,7 +689,7 @@ export default function McpPage() {
+                   )}
+                 </div>
+ 
+-                <div className="flex items-center gap-1 shrink-0">
++                <div className="mcp-server-actions">
+                   {server.auth === "oauth" && (
+                     <Button
+                       ghost
+@@ -752,166 +750,166 @@ export default function McpPage() {
+             </Card>
+           );
+         })}
+-      </div>
+-
+-      {/* ── Catalog ── */}
+-      <div className="flex flex-col gap-3">
+-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+-          <H2
+-            variant="sm"
+-            className="flex items-center gap-2 text-muted-foreground"
+-          >
+-            <Package className="h-4 w-4" />
+-            <span id="mcp-catalog">Catalog ({catalog.length})</span>
+-          </H2>
++      </section>
++
++      <section className="mcp-section" aria-labelledby="mcp-catalog">
++        <div className="mcp-catalog-header">
++          <h2 id="mcp-catalog" tabIndex={-1} className="mcp-section-title">Server catalog</h2>
++          {catalog.length > 0 && (
++            <label className="mcp-search">
++              <Search aria-hidden="true" />
++              <input
++                type="search"
++                aria-label="Search the server catalog"
++                placeholder="Search servers"
++                value={catalogQuery}
++                onChange={(event) => setCatalogQuery(event.target.value)}
++              />
++            </label>
++          )}
+         </div>
+ 
+-        <p className="text-xs text-muted-foreground">
+-          Browse Nous-approved MCP servers and install them with one click.
+-        </p>
+-
+-        {catalog.length === 0 && (
+-          <Card>
+-            <CardContent className="py-8 text-center text-sm text-muted-foreground">
+-              No catalog entries available.
+-            </CardContent>
+-          </Card>
++        {filteredCatalog.length === 0 && (
++          <div className="mcp-panel mcp-empty" role="status">
++            {catalog.length === 0 ? "No catalog entries available." : "No servers match your search."}
++          </div>
+         )}
+ 
+-        {catalog.map((entry) => {
+-          const entryDiags = diagnosticsByName[entry.name] ?? [];
+-          const isInstalling = installingName === entry.name;
+-
+-          return (
+-            <Card key={entry.name}>
+-              <CardContent className="flex items-start gap-4 py-4">
+-                <div className="flex-1 min-w-0">
+-                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+-                    <span className="font-medium text-sm truncate">
+-                      {entry.name}
+-                    </span>
+-                    <Badge
+-                      tone={TRANSPORT_TONE[entry.transport] ?? "secondary"}
+-                    >
+-                      {entry.transport}
+-                    </Badge>
+-                    <Badge tone="outline">auth: {entry.auth_type}</Badge>
+-                    {isHttpUrl(entry.source) ? (
+-                      <a
+-                        href={entry.source}
+-                        target="_blank"
+-                        rel="noopener noreferrer"
+-                        className="text-xs text-primary underline underline-offset-2 hover:opacity-80"
++        <div className="mcp-catalog-grid">
++          {filteredCatalog.map((entry) => {
++            const entryDiags = diagnosticsByName[entry.name] ?? [];
++            const isInstalling = installingName === entry.name;
++
++            return (
++              <Card key={entry.name} className="mcp-panel mcp-catalog-card">
++                <CardContent className="mcp-catalog-content">
++                  <div className="mcp-card-icon" aria-hidden="true"><Package /></div>
++                  <div className="mcp-catalog-details">
++                    <h3>{entry.name}</h3>
++                    <div className="mcp-catalog-badges">
++                      <Badge
++                        tone={TRANSPORT_TONE[entry.transport] ?? "secondary"}
+                       >
+-                        source ↗
+-                      </a>
+-                    ) : (
+-                      entry.source && (
+-                        <Badge tone="outline">{entry.source}</Badge>
+-                      )
+-                    )}
+-                    {entry.installed && <Badge tone="success">Installed</Badge>}
+-                    {entry.installed && !entry.enabled && (
+-                      <Badge tone="outline">disabled</Badge>
+-                    )}
+-                  </div>
+-                  {entry.description && (
+-                    <p className="text-xs text-muted-foreground">
+-                      {entry.description}
+-                    </p>
+-                  )}
+-                  {/* Connection detail: what the agent actually talks to. */}
+-                  {entry.transport === "http" && entry.url && (
+-                    <p className="mt-1 text-xs text-muted-foreground">
+-                      <span className="font-medium">Endpoint:</span>{" "}
+-                      <code className="font-mono">{entry.url}</code>
+-                    </p>
+-                  )}
+-                  {entry.transport === "stdio" && entry.command && (
+-                    <p className="mt-1 text-xs text-muted-foreground break-all">
+-                      <span className="font-medium">Runs:</span>{" "}
+-                      <code className="font-mono">
+-                        {[entry.command, ...entry.args].join(" ")}
+-                      </code>
+-                    </p>
+-                  )}
+-                  {/* Git bootstrap — surfaced so users see what gets cloned/run
+-                      before they install (matches the docs trust model). */}
+-                  {entry.install_url && (
+-                    <p className="mt-1 text-xs text-muted-foreground break-all">
+-                      <span className="font-medium">Installs from:</span>{" "}
+-                      {isHttpUrl(entry.install_url) ? (
++                        {entry.transport}
++                      </Badge>
++                      <Badge tone="outline">auth: {entry.auth_type}</Badge>
++                      {isHttpUrl(entry.source) ? (
+                         <a
+-                          href={entry.install_url}
++                          href={entry.source}
+                           target="_blank"
+                           rel="noopener noreferrer"
+-                          className="text-primary underline underline-offset-2 hover:opacity-80"
++                          className="text-xs text-primary underline underline-offset-2 hover:opacity-80"
+                         >
+-                          {entry.install_url}
++                          source ↗
+                         </a>
+                       ) : (
+-                        <code className="font-mono">{entry.install_url}</code>
++                        entry.source && (
++                          <Badge tone="outline">{entry.source}</Badge>
++                        )
+                       )}
+-                      {entry.install_ref && <span> @ {entry.install_ref}</span>}
+-                    </p>
+-                  )}
+-                  {entry.bootstrap.length > 0 && (
+-                    <details className="mt-1 text-xs text-muted-foreground">
+-                      <summary className="cursor-pointer select-none">
+-                        Bootstrap commands ({entry.bootstrap.length})
+-                      </summary>
+-                      <ul className="mt-1 ml-3 list-disc space-y-0.5">
+-                        {entry.bootstrap.map((cmd, i) => (
+-                          <li
+-                            key={`${entry.name}-bs-${i}`}
+-                            className="break-all"
++                      {entry.installed && !entry.enabled && (
++                        <Badge tone="outline">disabled</Badge>
++                      )}
++                    </div>
++                    {entry.description && (
++                      <p className="mcp-catalog-description">
++                        {entry.description}
++                      </p>
++                    )}
++                    {/* Connection detail: what the agent actually talks to. */}
++                    {entry.transport === "http" && entry.url && (
++                      <p className="mcp-connection-detail">
++                        <span className="font-medium">Endpoint:</span>{" "}
++                        <code className="font-mono">{entry.url}</code>
++                      </p>
++                    )}
++                    {entry.transport === "stdio" && entry.command && (
++                      <p className="mcp-connection-detail">
++                        <span className="font-medium">Runs:</span>{" "}
++                        <code className="font-mono">
++                          {[entry.command, ...entry.args].join(" ")}
++                        </code>
++                      </p>
++                    )}
++                    {/* Git bootstrap — surfaced so users see what gets cloned/run
++                        before they install (matches the docs trust model). */}
++                    {entry.install_url && (
++                      <p className="mcp-connection-detail">
++                        <span className="font-medium">Installs from:</span>{" "}
++                        {isHttpUrl(entry.install_url) ? (
++                          <a
++                            href={entry.install_url}
++                            target="_blank"
++                            rel="noopener noreferrer"
++                            className="text-primary underline underline-offset-2 hover:opacity-80"
+                           >
+-                            <code className="font-mono">{cmd}</code>
+-                          </li>
+-                        ))}
+-                      </ul>
+-                    </details>
+-                  )}
+-                  {entry.post_install && (
+-                    <details className="mt-1 text-xs text-muted-foreground">
+-                      <summary className="cursor-pointer select-none">
+-                        Setup notes
+-                      </summary>
+-                      <p className="mt-1 whitespace-pre-wrap">
+-                        {entry.post_install.trim()}
++                            {entry.install_url}
++                          </a>
++                        ) : (
++                          <code className="font-mono">{entry.install_url}</code>
++                        )}
++                        {entry.install_ref && <span> @ {entry.install_ref}</span>}
+                       </p>
+-                    </details>
+-                  )}
+-                  {entryDiags.map((d, i) => (
+-                    <p
+-                      key={`${entry.name}-diag-${i}`}
+-                      className="text-xs text-warning mt-1"
+-                    >
+-                      {d.message}
+-                    </p>
+-                  ))}
+-                </div>
++                    )}
++                    {entry.bootstrap.length > 0 && (
++                      <details className="mcp-details">
++                        <summary className="cursor-pointer select-none">
++                          Bootstrap commands ({entry.bootstrap.length})
++                        </summary>
++                        <ul className="mt-1 ml-3 list-disc space-y-0.5">
++                          {entry.bootstrap.map((cmd, i) => (
++                            <li
++                              key={`${entry.name}-bs-${i}`}
++                              className="break-all"
++                            >
++                              <code className="font-mono">{cmd}</code>
++                            </li>
++                          ))}
++                        </ul>
++                      </details>
++                    )}
++                    {entry.post_install && (
++                      <details className="mcp-details">
++                        <summary className="cursor-pointer select-none">
++                          Setup notes
++                        </summary>
++                        <p className="mt-1 whitespace-pre-wrap">
++                          {entry.post_install.trim()}
++                        </p>
++                      </details>
++                    )}
++                    {entryDiags.map((d, i) => (
++                      <p
++                        key={`${entry.name}-diag-${i}`}
++                        className="text-xs text-warning mt-1"
++                      >
++                        {d.message}
++                      </p>
++                    ))}
++                  </div>
+ 
+-                <div className="flex items-center gap-1 shrink-0">
+-                  {entry.installed ? (
+-                    <Badge tone="success">Installed</Badge>
+-                  ) : (
+-                    <Button
+-                      className="uppercase"
+-                      size="sm"
+-                      onClick={() => handleInstallClick(entry)}
+-                      disabled={isInstalling}
+-                      prefix={isInstalling ? <Spinner /> : undefined}
+-                    >
+-                      {isInstalling ? "Installing..." : "Install"}
+-                    </Button>
+-                  )}
+-                </div>
+-              </CardContent>
+-            </Card>
+-          );
+-        })}
+-      </div>
++                  <div className="mcp-catalog-footer">
++                    {entry.installed ? (
++                      <Badge tone="success">Installed</Badge>
++                    ) : (
++                      <Button
++                        className="mcp-primary-action"
++                        size="sm"
++                        aria-label={isInstalling ? `Installing ${entry.name}` : `Install ${entry.name}`}
++                        onClick={() => handleInstallClick(entry)}
++                        disabled={isInstalling}
++                        prefix={isInstalling ? <Spinner /> : undefined}
++                      >
++                        {isInstalling ? "Installing..." : "Install"}
++                      </Button>
++                    )}
++                  </div>
++                </CardContent>
++              </Card>
++            );
++          })}
++        </div>
++      </section>
+     </div>
+   );
+ }
+diff --git a/web/src/pages/mcp-page.css b/web/src/pages/mcp-page.css
+new file mode 100644
+index 0000000000..700fdf2015
+--- /dev/null
++++ b/web/src/pages/mcp-page.css
+@@ -0,0 +1,321 @@
++.mcp-page-heading {
++  font-family: var(--theme-font-sans);
++  font-size: clamp(1.35rem, 3vw, 2rem);
++  font-weight: 670;
++  line-height: 1.15;
++  letter-spacing: -.045em;
++  text-transform: none;
++}
++
++.mcp-page {
++  display: grid;
++  gap: 1.5rem;
++  width: 100%;
++  max-width: 85rem;
++  min-width: 0;
++  margin-inline: auto;
++  padding-block: .75rem 1.5rem;
++}
++
++.mcp-panel {
++  min-width: 0;
++  border: 1px solid var(--color-border);
++  border-radius: 1rem;
++  background: var(--color-card);
++  box-shadow: 0 .3rem 1.4rem rgb(0 0 0 / .11);
++}
++
++.mcp-hero {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 1rem;
++  padding: clamp(1.1rem, 3vw, 1.9rem);
++  background:
++    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--color-primary) 23%, transparent), transparent 68%),
++    var(--color-card);
++}
++
++.mcp-hero-icon,
++.mcp-card-icon {
++  display: grid;
++  flex: none;
++  place-items: center;
++  width: 2.4rem;
++  height: 2.4rem;
++  border-radius: .7rem;
++  background: color-mix(in srgb, var(--color-primary) 13%, transparent);
++  color: var(--color-primary);
++}
++
++.mcp-hero-icon {
++  width: 3.2rem;
++  height: 3.2rem;
++  border: 1px solid color-mix(in srgb, var(--color-primary) 26%, transparent);
++  border-radius: .92rem;
++}
++
++.mcp-card-icon svg {
++  width: 1.13rem;
++  height: 1.13rem;
++}
++
++.mcp-hero h2 {
++  color: var(--color-card-foreground);
++  font-size: clamp(1.65rem, 3.6vw, 2.5rem);
++  font-weight: 660;
++  line-height: 1.11;
++  letter-spacing: -.045em;
++}
++
++.mcp-hero p,
++.mcp-empty p {
++  margin-top: .18rem;
++  color: var(--color-muted-foreground);
++  font-size: .95rem;
++}
++
++.mcp-overview-metrics {
++  display: flex;
++  gap: 1rem;
++  margin-inline-start: auto;
++}
++
++.mcp-overview-metrics > div {
++  display: flex;
++  flex-direction: column;
++  min-width: 5rem;
++  padding-inline-start: 1rem;
++  border-inline-start: 1px solid var(--color-border);
++}
++
++.mcp-overview-metrics dd {
++  order: -1;
++  color: var(--color-card-foreground);
++  font-size: 1.65rem;
++  font-weight: 680;
++  line-height: 1.1;
++  font-variant-numeric: tabular-nums;
++}
++
++.mcp-overview-metrics dt {
++  color: var(--color-muted-foreground);
++  font-size: .8rem;
++}
++
++.mcp-section {
++  display: grid;
++  gap: .65rem;
++  min-width: 0;
++}
++
++.mcp-section-title {
++  color: var(--color-card-foreground);
++  font-size: 1.24rem;
++  font-weight: 660;
++  line-height: 1.25;
++  letter-spacing: -.028em;
++}
++
++.mcp-empty {
++  padding: 1rem;
++  color: var(--color-muted-foreground);
++  font-size: .95rem;
++}
++
++.mcp-empty-servers,
++.mcp-catalog-header,
++.mcp-server-row {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: .75rem;
++}
++
++.mcp-text-action {
++  margin-inline-start: auto;
++  color: var(--color-primary);
++  font-weight: 650;
++  text-decoration: underline;
++  text-underline-offset: .18em;
++}
++
++.mcp-server-row {
++  padding: .95rem 1rem;
++}
++
++.mcp-card-heading,
++.mcp-server-meta,
++.mcp-server-actions,
++.mcp-catalog-badges {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: .42rem .6rem;
++  min-width: 0;
++}
++
++.mcp-server-meta {
++  font-size: .87rem;
++  overflow-wrap: anywhere;
++}
++
++.mcp-server-meta > span {
++  min-width: 0;
++}
++
++.mcp-server-actions {
++  justify-content: flex-end;
++}
++
++.mcp-catalog-header {
++  justify-content: space-between;
++}
++
++.mcp-search {
++  display: flex;
++  align-items: center;
++  gap: .5rem;
++  width: min(16rem, 100%);
++  min-height: 2.35rem;
++  padding-inline: .72rem;
++  border: 1px solid var(--color-border);
++  border-radius: .65rem;
++  background: var(--color-card);
++  color: var(--color-muted-foreground);
++}
++
++.mcp-search svg {
++  flex: none;
++  width: 1rem;
++  height: 1rem;
++}
++
++.mcp-search input {
++  min-width: 0;
++  width: 100%;
++  color: var(--color-card-foreground);
++  font: inherit;
++  font-size: .9rem;
++  outline: none;
++}
++
++.mcp-search:focus-within {
++  outline: 2px solid var(--color-ring);
++  outline-offset: 2px;
++}
++
++.mcp-catalog-grid {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
++  gap: .8rem;
++}
++
++.mcp-catalog-grid:empty {
++  display: none;
++}
++
++.mcp-catalog-card {
++  display: flex;
++  flex-direction: column;
++}
++
++.mcp-catalog-content {
++  display: flex;
++  flex: 1;
++  flex-direction: column;
++  align-items: flex-start;
++  gap: .65rem;
++  padding: 1rem;
++}
++
++.mcp-catalog-details {
++  min-width: 0;
++  width: 100%;
++}
++
++.mcp-catalog-details h3,
++.mcp-card-heading h3,
++.mcp-empty h3 {
++  color: var(--color-card-foreground);
++  font-size: 1.02rem;
++  font-weight: 660;
++  line-height: 1.3;
++  overflow-wrap: anywhere;
++}
++
++.mcp-catalog-badges {
++  margin-block: .38rem .5rem;
++}
++
++.mcp-catalog-description,
++.mcp-connection-detail,
++.mcp-details {
++  color: var(--color-muted-foreground);
++  font-size: .875rem;
++  overflow-wrap: anywhere;
++}
++
++.mcp-connection-detail,
++.mcp-details {
++  margin-top: .34rem;
++}
++
++.mcp-connection-detail code {
++  background: transparent;
++  color: var(--color-card-foreground);
++  font-size: .82rem;
++}
++
++.mcp-catalog-footer {
++  display: flex;
++  align-items: center;
++  justify-content: flex-end;
++  width: 100%;
++  margin-top: auto;
++  padding-top: .55rem;
++  border-top: 1px solid var(--color-border);
++}
++
++.mcp-primary-action {
++  min-height: 2.15rem;
++  border-radius: .58rem;
++  background: var(--color-primary);
++  color: var(--color-primary-foreground);
++  font-family: var(--theme-font-sans);
++  font-size: .87rem;
++  font-weight: 650;
++  letter-spacing: normal;
++  text-transform: none;
++}
++
++.mcp-primary-action:enabled:hover {
++  background: color-mix(in srgb, var(--color-primary) 90%, var(--color-card-foreground));
++}
++
++.mcp-dialog {
++  border-radius: 1rem;
++}
++
++@media (max-width: 40rem) {
++  .mcp-overview-metrics {
++    width: 100%;
++    margin: 0;
++    padding-top: .65rem;
++    border-top: 1px solid var(--color-border);
++  }
++
++  .mcp-overview-metrics > div:first-child {
++    padding-inline-start: 0;
++    border-inline-start: 0;
++  }
++
++  .mcp-server-row > div:first-child {
++    flex-basis: 100%;
++  }
++
++  .mcp-text-action,
++  .mcp-server-actions {
++    margin-inline-start: 0;
++  }
++}
+diff --git a/web/src/themes/presets.ts b/web/src/themes/presets.ts
+index c71bf31226..7645521c97 100644
+--- a/web/src/themes/presets.ts
++++ b/web/src/themes/presets.ts
+@@ -110,6 +110,32 @@ export const defaultTheme: DashboardTheme = {
+       --font-rules-compressed: var(--theme-font-sans);
+       --font-rules-expanded: var(--theme-font-sans);
+     }
++    #app-sidebar .dashboard-brand-icon {
++      display: grid;
++      flex: none;
++      place-items: center;
++      width: 2rem;
++      height: 2rem;
++      border-radius: .62rem;
++      color: #26140a;
++      background: #ff9a5b;
++    }
++    #app-sidebar .dashboard-brand-icon svg {
++      width: 1.08rem;
++      height: 1.08rem;
++    }
++    #app-sidebar .dashboard-wordmark {
++      color: #f7eae1;
++      font-family: var(--theme-font-sans);
++      font-size: 1rem;
++      line-height: 1.2;
++      letter-spacing: -.02em;
++      white-space: nowrap;
++      text-transform: none;
++    }
++    #app-sidebar .dashboard-wordmark br {
++      display: none;
++    }
+     #app-sidebar nav a {
+       margin-inline: .4rem;
+       padding-inline: .8rem;
+-- 
+2.56.1.windows.1
+
