@@ -1,0 +1,1085 @@
+From f77283c78fc213fc439e84bff16f3b3f5ef149ff Mon Sep 17 00:00:00 2001
+From: Hermes Agent <agent@hermes.local>
+Date: Thu, 3 Dec 2026 11:49:36 +0000
+Subject: [PATCH] feat(web): Hermes Orange theme + redesigned Models page
+
+- default theme: charcoal surfaces, warm orange accent (Hermes Orange)
+- Models page: hero main-model card, session activity metrics, searchable
+  catalog, models-page.css
+- theme context: read label/description from definition or BUILTIN_THEMES
+---
+ web/src/contexts/PageHeaderProvider.tsx |   2 +
+ web/src/pages/ModelsPage.tsx            | 454 +++++++++++-------------
+ web/src/pages/models-page.css           | 321 +++++++++++++++++
+ web/src/themes/context.tsx              |  15 +-
+ web/src/themes/presets.ts               |  77 +++-
+ 5 files changed, 611 insertions(+), 258 deletions(-)
+ create mode 100644 web/src/pages/models-page.css
+
+diff --git a/web/src/contexts/PageHeaderProvider.tsx b/web/src/contexts/PageHeaderProvider.tsx
+index 3cb6ffebfc..3501383f4c 100644
+--- a/web/src/contexts/PageHeaderProvider.tsx
++++ b/web/src/contexts/PageHeaderProvider.tsx
+@@ -35,6 +35,7 @@ export function PageHeaderProvider({
+   const displayTitle = titleOverride ?? defaultTitle;
+ 
+   const isChatRoute = pathname === "/chat" || pathname === "/chat/";
++  const isModelsRoute = pathname === "/models" || pathname === "/models/";
+   /** Env jump-nav is wide — stack below title on small screens so KEYS stays readable. */
+   const isEnvRoute =
+     pathname === "/env" || pathname.startsWith("/env/");
+@@ -82,6 +83,7 @@ export function PageHeaderProvider({
+               <h1
+                 className={cn(
+                   "font-expanded min-w-0 text-sm font-bold tracking-[0.08em] text-midground",
++                  isModelsRoute && "models-page-heading",
+                   afterTitle && isEnvRoute
+                     ? "max-w-full sm:min-w-0 sm:shrink sm:truncate"
+                     : afterTitle
+diff --git a/web/src/pages/ModelsPage.tsx b/web/src/pages/ModelsPage.tsx
+index 30fb6c2c47..38042c345b 100644
+--- a/web/src/pages/ModelsPage.tsx
++++ b/web/src/pages/ModelsPage.tsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
++import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+ import { createPortal } from "react-dom";
+ import {
+   Brain,
+@@ -7,7 +7,7 @@ import {
+   DollarSign,
+   Eye,
+   RefreshCw,
+-  Settings2,
++  Search,
+   Star,
+   Wrench,
+   X,
+@@ -32,7 +32,6 @@ import {
+ import { compactNumber } from "@hermes/shared";
+ import { Button } from "@nous-research/ui/ui/components/button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+-import { Stats } from "@nous-research/ui/ui/components/stats";
+ import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
+ import { Badge } from "@nous-research/ui/ui/components/badge";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+@@ -45,6 +44,7 @@ import { ModelPickerDialog } from "@/components/ModelPickerDialog";
+ import { ModelReloadConfirm } from "@/components/ModelReloadConfirm";
+ import { errorMessage } from "@/lib/api-error";
+ import { assignmentToPickerCurrent } from "@/lib/model-picker-current";
++import "./models-page.css";
+ 
+ const PERIODS = [
+   { label: "7d", days: 7 },
+@@ -359,14 +359,12 @@ function UseAsMenu({
+ 
+ function ModelCard({
+   entry,
+-  rank,
+   main,
+   aux,
+   onAssigned,
+   showTokens,
+ }: {
+   entry: ModelsAnalyticsModelEntry;
+-  rank: number;
+   main: { provider: string; model: string } | null;
+   aux: AuxiliaryTaskAssignment[];
+   onAssigned(): void;
+@@ -390,16 +388,14 @@ function ModelCard({
+ 
+   return (
+     <Card
+-      className={cn("min-w-0 max-w-full", isMain && "ring-1 ring-primary/40")}
++      className={cn("models-surface min-w-0", isMain && "ring-1 ring-primary/30")}
+     >
+       <CardHeader className="pb-3">
+         <div className="flex items-start justify-between gap-2">
++          <div className="models-row-icon" aria-hidden="true"><Cpu /></div>
+           <div className="min-w-0 flex-1">
+-            <div className="flex items-center gap-2">
+-              <span className="text-text-tertiary text-xs font-mono">
+-                #{rank}
+-              </span>
+-              <CardTitle className="text-sm font-mono-ui truncate">
++            <div className="flex flex-wrap items-center gap-2">
++              <CardTitle className="models-row-title" title={entry.model}>
+                 {shortModelName(entry.model)}
+               </CardTitle>
+               {isMain && (
+@@ -413,7 +409,7 @@ function ModelCard({
+                 </span>
+               )}
+             </div>
+-            <div className="flex items-center gap-2 mt-1">
++            <div className="mt-1 flex flex-wrap items-center gap-2">
+               {provider && (
+                 <Badge tone="secondary" className="text-xs">
+                   {provider}
+@@ -950,10 +946,12 @@ function MoaModelsModal({
+ }
+ 
+ function ModelSettingsPanel({
++  activity,
+   aux,
+   refreshKey,
+   onSaved,
+ }: {
++  activity: ReactNode;
+   aux: AuxiliaryModelsResponse | null;
+   refreshKey: number;
+   onSaved(): void;
+@@ -1006,143 +1004,133 @@ function ModelSettingsPanel({
+   const auxTaskCount = auxTaskRows(aux?.tasks).length;
+ 
+   return (
+-    <Card className="min-w-0 max-w-full overflow-hidden">
+-      <CardHeader className="min-w-0 pb-3">
+-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+-          <Settings2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+-          <CardTitle className="text-sm">Model Settings</CardTitle>
+-          <span className="max-w-full min-w-0 text-xs text-text-secondary [overflow-wrap:anywhere]">
+-            applies to new sessions
+-          </span>
+-        </div>
+-      </CardHeader>
+-
+-      <CardContent className="min-w-0 space-y-3 pt-3">
+-        {/* Main row */}
+-        <div className="flex min-w-0 flex-col gap-2 bg-muted/20 border border-border/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+-          <div className="min-w-0 flex-1">
+-            <div className="flex items-center gap-2 mb-0.5">
+-              <Star className="h-3 w-3 text-primary" />
+-              <span className="text-display text-xs font-medium tracking-wider">
+-                Main model
+-              </span>
+-            </div>
+-            <div className="text-xs font-mono text-text-secondary truncate">
+-              {mainProv || "(unset)"}
+-              {mainProv && mainModel && " · "}
+-              {mainModel || "(unset)"}
+-            </div>
++    <>
++      <div className="models-overview">
++        <section className="models-surface models-hero" aria-labelledby="main-model-heading">
++          <div className="models-orbit" aria-hidden="true">
++            {[-66, -48, -30, -12, 6, 24, 42].map((angle) => (
++              <i key={angle} style={{ transform: `rotate(${angle}deg)` }} />
++            ))}
++          </div>
++          <div className="models-hero-label">
++            <Star className="size-4" aria-hidden="true" />
++            Main model
+           </div>
++          <h2 id="main-model-heading" title={mainModel}>
++            {mainModel ? shortModelName(mainModel) : "(unset)"}
++          </h2>
++          <p>
++            {mainProv && `${mainProv} · `}
++            Applies to new sessions
++          </p>
+           <Button
+             size="sm"
+             onClick={() => setPicker({ kind: "main" })}
+-            className="shrink-0 self-start text-xs uppercase sm:self-center"
++            className="models-action"
+           >
+-            Change
++            Change model
+           </Button>
+-        </div>
++        </section>
++        {activity}
++      </div>
+ 
+-        {/* Auxiliary tasks summary + open modal */}
+-        <div className="flex min-w-0 flex-col gap-2 bg-muted/20 border border-border/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+-          <div className="min-w-0 flex-1">
+-            <div className="flex items-center gap-2 mb-0.5">
+-              <Cpu className="h-3 w-3 text-text-tertiary" />
+-              <span className="text-display text-xs font-medium tracking-wider">
+-                Auxiliary tasks
+-              </span>
+-            </div>
+-            <div className="text-xs font-mono text-text-secondary truncate">
+-              {auxOverrideCount > 0
+-                ? `${auxOverrideCount} override${auxOverrideCount > 1 ? "s" : ""} · ${auxTaskCount - auxOverrideCount} auto`
+-                : `${auxTaskCount} tasks · all auto`}
++      <section aria-labelledby="model-settings-heading">
++        <h2 id="model-settings-heading" className="models-section-title">Model settings</h2>
++        <div className="models-surface models-settings">
++          <div className="models-setting">
++            <div className="models-row-icon" aria-hidden="true"><Cpu /></div>
++            <div className="min-w-0 flex-1">
++              <h3>Auxiliary tasks</h3>
++              <p className="text-text-secondary">
++                {auxOverrideCount > 0
++                  ? `${auxOverrideCount} override${auxOverrideCount > 1 ? "s" : ""} · ${auxTaskCount - auxOverrideCount} auto`
++                  : `${auxTaskCount} tasks · all auto`}
++              </p>
+             </div>
++            <Button
++              size="sm"
++              outlined
++              onClick={() => setAuxModalOpen(true)}
++              aria-label="Configure auxiliary tasks"
++              className="models-action"
++            >
++              Configure
++            </Button>
+           </div>
+-          <Button
+-            size="sm"
+-            outlined
+-            onClick={() => setAuxModalOpen(true)}
+-            className="shrink-0 self-start text-xs uppercase sm:self-center"
+-          >
+-            Configure
+-          </Button>
+-        </div>
+-
+-        <div className="flex min-w-0 flex-col gap-2 bg-muted/20 border border-border/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+-          <div className="min-w-0 flex-1">
+-            <div className="flex items-center gap-2 mb-0.5">
+-              <Brain className="h-3 w-3 text-text-tertiary" />
+-              <span className="text-display text-xs font-medium tracking-wider">
+-                Mixture of Agents
+-              </span>
+-            </div>
+-            <div className="text-xs font-mono text-text-secondary truncate">
+-              {moa
+-                ? `${moa.reference_models.length} reference${moa.reference_models.length === 1 ? "" : "s"} · ${moa.aggregator.provider}/${shortModelName(moa.aggregator.model)}`
+-                : "not loaded"}
++          <div className="models-setting">
++            <div className="models-row-icon" aria-hidden="true"><Brain /></div>
++            <div className="min-w-0 flex-1">
++              <h3>Mixture of Agents</h3>
++              <p className="text-text-secondary">
++                {moa
++                  ? `${moa.reference_models.length} reference${moa.reference_models.length === 1 ? "" : "s"} · ${moa.aggregator.provider}/${shortModelName(moa.aggregator.model)}`
++                  : "not loaded"}
++              </p>
+             </div>
++            <Button
++              size="sm"
++              outlined
++              onClick={() => setMoaModalOpen(true)}
++              disabled={!moa}
++              aria-label="Configure Mixture of Agents"
++              className="models-action"
++            >
++              Configure
++            </Button>
+           </div>
+-          <Button
+-            size="sm"
+-            outlined
+-            onClick={() => setMoaModalOpen(true)}
+-            disabled={!moa}
+-            className="shrink-0 self-start text-xs uppercase sm:self-center"
+-          >
+-            Configure
+-          </Button>
+         </div>
++      </section>
+ 
+-        {picker && (
+-          <ModelPickerDialog
+-            key={`picker-${refreshKey}`}
+-            loader={api.getModelOptions}
+-            alwaysGlobal
+-            title="Set Main Model"
+-            onApply={async ({ provider, model, confirmExpensiveModel }) => {
+-              const result = await applyAssignment({
+-                confirmExpensiveModel,
+-                scope: "main",
+-                task: "",
+-                provider,
+-                model,
+-              });
+-              if (!result.confirm_required) {
+-                setSwitchNotice(result.notice ?? null);
+-                setPendingReloadModel(model.split("/").slice(-1)[0]);
+-              }
+-              return result;
+-            }}
+-            onClose={() => setPicker(null)}
+-          />
+-        )}
++      {picker && (
++        <ModelPickerDialog
++          key={`picker-${refreshKey}`}
++          loader={api.getModelOptions}
++          alwaysGlobal
++          title="Set Main Model"
++          onApply={async ({ provider, model, confirmExpensiveModel }) => {
++            const result = await applyAssignment({
++              confirmExpensiveModel,
++              scope: "main",
++              task: "",
++              provider,
++              model,
++            });
++            if (!result.confirm_required) {
++              setSwitchNotice(result.notice ?? null);
++              setPendingReloadModel(model.split("/").slice(-1)[0]);
++            }
++            return result;
++          }}
++          onClose={() => setPicker(null)}
++        />
++      )}
+ 
+-        {auxModalOpen && (
+-          <AuxiliaryTasksModal
+-            aux={aux}
+-            refreshKey={refreshKey}
+-            onSaved={onSaved}
+-            onClose={() => setAuxModalOpen(false)}
+-          />
+-        )}
++      {auxModalOpen && (
++        <AuxiliaryTasksModal
++          aux={aux}
++          refreshKey={refreshKey}
++          onSaved={onSaved}
++          onClose={() => setAuxModalOpen(false)}
++        />
++      )}
+ 
+-        <ModelReloadConfirm
+-          model={pendingReloadModel}
+-          notice={switchNotice}
+-          onCancel={() => setPendingReloadModel(null)}
++      <ModelReloadConfirm
++        model={pendingReloadModel}
++        notice={switchNotice}
++        onCancel={() => setPendingReloadModel(null)}
++      />
++      {moaModalOpen && moa && (
++        <MoaModelsModal
++          config={moa}
++          refreshKey={refreshKey}
++          onSaved={(next) => {
++            setMoa(next);
++            onSaved();
++          }}
++          onClose={() => setMoaModalOpen(false)}
+         />
+-        {moaModalOpen && moa && (
+-          <MoaModelsModal
+-            config={moa}
+-            refreshKey={refreshKey}
+-            onSaved={(next) => {
+-              setMoa(next);
+-              onSaved();
+-            }}
+-            onClose={() => setMoaModalOpen(false)}
+-          />
+-        )}
+-      </CardContent>
+-    </Card>
++      )}
++    </>
+   );
+ }
+ 
+@@ -1152,6 +1140,7 @@ function ModelSettingsPanel({
+ 
+ export default function ModelsPage() {
+   const [days, setDays] = useState(30);
++  const [query, setQuery] = useState("");
+   const [data, setData] = useState<ModelsAnalyticsResponse | null>(null);
+   const [aux, setAux] = useState<AuxiliaryModelsResponse | null>(null);
+   const [loading, setLoading] = useState(true);
+@@ -1211,19 +1200,19 @@ export default function ModelsPage() {
+     // the far-right `end` slot. The active period is conveyed by the
+     // filled (non-outlined) button — no redundant period badge.
+     setAfterTitle(
+-      <div className="flex flex-wrap items-center gap-1.5">
+-        {PERIODS.map((p) => (
+-          <Button
+-            key={p.label}
+-            type="button"
+-            size="sm"
+-            outlined={days !== p.days}
+-            onClick={() => setDays(p.days)}
+-            className="uppercase"
+-          >
+-            {p.label}
+-          </Button>
+-        ))}
++      <div className="flex flex-wrap items-center gap-2">
++        <div className="models-periods" role="group" aria-label="Activity period">
++          {PERIODS.map((p) => (
++            <button
++              key={p.label}
++              type="button"
++              aria-pressed={days === p.days}
++              onClick={() => setDays(p.days)}
++            >
++              {p.label}
++            </button>
++          ))}
++        </div>
+         <Button
+           type="button"
+           ghost
+@@ -1266,81 +1255,59 @@ export default function ModelsPage() {
+     };
+   }, [refreshAux]);
+ 
++  const normalizedQuery = query.trim().toLowerCase();
++  const filteredModels = data?.models.filter((entry) =>
++    `${entry.model} ${entry.provider}`.toLowerCase().includes(normalizedQuery),
++  ) ?? [];
++  const totals = data?.totals;
++  const metrics = totals ? [
++    { label: t.models.modelsUsed, value: totals.distinct_models },
++    { label: t.analytics.totalSessions, value: totals.total_sessions },
++    ...(showTokens ? [
++      { label: t.analytics.totalTokens, value: formatTokens(totals.total_input + totals.total_output) },
++      { label: t.analytics.input, value: formatTokens(totals.total_input) },
++      { label: t.analytics.output, value: formatTokens(totals.total_output) },
++      { label: t.models.estimatedCost, value: formatCost(totals.total_estimated_cost) },
++    ] : []),
++  ] : [];
++
+   return (
+-    <div className="flex min-w-0 max-w-full flex-col gap-6">
++    <div className="models-page">
+       <PluginSlot name="models:top" />
+ 
+-      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+-        <ModelSettingsPanel
+-          aux={aux}
+-          refreshKey={saveKey}
+-          onSaved={onAssigned}
+-        />
+-
+-        {data && (
+-          <Card className="min-w-0 max-w-full overflow-hidden">
+-            <CardContent className="min-w-0 py-6">
+-              <div className="min-w-0 max-w-full [&_div.grid]:grid-cols-[auto_minmax(0,1fr)_auto]">
+-                <Stats
+-                  className="min-w-0"
+-                  items={
+-                  showTokens
+-                    ? [
+-                        {
+-                          label: t.models.modelsUsed,
+-                          value: String(data.totals.distinct_models),
+-                        },
+-                        {
+-                          label: t.analytics.totalTokens,
+-                          value: formatTokens(
+-                            data.totals.total_input + data.totals.total_output,
+-                          ),
+-                        },
+-                        {
+-                          label: t.analytics.input,
+-                          value: formatTokens(data.totals.total_input),
+-                        },
+-                        {
+-                          label: t.analytics.output,
+-                          value: formatTokens(data.totals.total_output),
+-                        },
+-                        {
+-                          label: t.models.estimatedCost,
+-                          value: formatCost(data.totals.total_estimated_cost),
+-                        },
+-                        {
+-                          label: t.analytics.totalSessions,
+-                          value: String(data.totals.total_sessions),
+-                        },
+-                      ]
+-                    : [
+-                        {
+-                          label: t.models.modelsUsed,
+-                          value: String(data.totals.distinct_models),
+-                        },
+-                        {
+-                          label: t.analytics.totalSessions,
+-                          value: String(data.totals.total_sessions),
+-                        },
+-                      ]
+-                }
+-              />
+-              </div>
+-              {!showTokens && (
+-                <p className="mt-4 text-xs text-text-tertiary leading-relaxed">
+-                  Token & cost analytics are hidden because the local counts
+-                  exclude auxiliary calls (compression, vision, web extract,
+-                  …) and provider retries, so they diverge from your provider
+-                  bill. Enable{" "}
+-                  <span className="font-mono">dashboard.show_token_analytics</span>{" "}
+-                  in <a href="/config" className="underline">Config</a> to
+-                  show the local debug estimate anyway.
+-                </p>
+-              )}
+-            </CardContent>
+-          </Card>
+-        )}
+-      </div>
++      <ModelSettingsPanel
++        aux={aux}
++        refreshKey={saveKey}
++        onSaved={onAssigned}
++        activity={
++          <section className="models-surface models-activity" aria-labelledby="model-activity-heading" aria-busy={loading}>
++            <h2 id="model-activity-heading" className="models-section-title">Session activity</h2>
++            {totals ? (
++              <>
++                <dl className="models-metrics">
++                  {metrics.map(({ label, value }) => (
++                    <div key={label}>
++                      <dt>{label}</dt>
++                      <dd>{value}</dd>
++                    </div>
++                  ))}
++                </dl>
++                {!showTokens && (
++                  <p className="models-activity-note">
++                    Enable <code>dashboard.show_token_analytics</code> in{" "}
++                    <a href="/config" className="underline">Config</a> to view local token and cost estimates.
++                    These exclude auxiliary calls and provider retries.
++                  </p>
++                )}
++              </>
++            ) : loading ? (
++              <Spinner className="text-primary" />
++            ) : (
++              <p className="text-sm text-text-secondary">{t.models.noModelsData}</p>
++            )}
++          </section>
++        }
++      />
+ 
+       {loading && !data && (
+         <div className="flex items-center justify-center py-24">
+@@ -1357,14 +1324,28 @@ export default function ModelsPage() {
+       )}
+ 
+       {data && (
+-        <>
+-          {data.models.length > 0 ? (
+-            <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+-              {data.models.map((m, i) => (
++        <section aria-labelledby="recent-models-heading">
++          <div className="models-catalog-header">
++            <h2 id="recent-models-heading" className="models-section-title">Recent models</h2>
++            {data.models.length > 0 && (
++              <label className="models-search">
++                <Search className="size-4" aria-hidden="true" />
++                <input
++                  type="search"
++                  aria-label="Search models"
++                  placeholder={t.common.search}
++                  value={query}
++                  onChange={(event) => setQuery(event.target.value)}
++                />
++              </label>
++            )}
++          </div>
++          {filteredModels.length > 0 ? (
++            <div className="models-catalog">
++              {filteredModels.map((entry) => (
+                 <ModelCard
+-                  key={`${m.model}:${m.provider}`}
+-                  entry={m}
+-                  rank={i + 1}
++                  key={`${entry.model}:${entry.provider}`}
++                  entry={entry}
+                   main={aux?.main ?? null}
+                   aux={aux?.tasks ?? []}
+                   onAssigned={onAssigned}
+@@ -1373,19 +1354,18 @@ export default function ModelsPage() {
+               ))}
+             </div>
+           ) : (
+-            <Card>
+-              <CardContent className="py-12">
+-                <div className="flex flex-col items-center text-muted-foreground">
+-                  <Cpu className="h-8 w-8 mb-3 opacity-40" />
+-                  <p className="text-sm font-medium">{t.models.noModelsData}</p>
+-                  <p className="text-xs mt-1 text-text-tertiary">
+-                    {t.models.startSession}
+-                  </p>
+-                </div>
+-              </CardContent>
+-            </Card>
++            <div className="models-surface models-empty" role="status">
++              {data.models.length > 0 ? (
++                <p>No models match your search.</p>
++              ) : (
++                <>
++                  <p>{t.models.noModelsData}</p>
++                  <p className="text-text-secondary">{t.models.startSession}</p>
++                </>
++              )}
++            </div>
+           )}
+-        </>
++        </section>
+       )}
+ 
+       <PluginSlot name="models:bottom" />
+diff --git a/web/src/pages/models-page.css b/web/src/pages/models-page.css
+new file mode 100644
+index 0000000000..42c61258dd
+--- /dev/null
++++ b/web/src/pages/models-page.css
+@@ -0,0 +1,321 @@
++.models-page-heading {
++  font-family: var(--theme-font-sans);
++  font-size: clamp(1.35rem, 3vw, 2rem);
++  font-weight: 670;
++  line-height: 1.15;
++  letter-spacing: -.045em;
++  text-transform: none;
++}
++
++.models-page {
++  display: flex;
++  flex-direction: column;
++  gap: 1.5rem;
++  width: 100%;
++  max-width: 85rem;
++  min-width: 0;
++  margin-inline: auto;
++  padding-block: .75rem 1.25rem;
++}
++
++.models-overview {
++  display: grid;
++  grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr);
++  gap: 1rem;
++}
++
++.models-surface {
++  min-width: 0;
++  border: 1px solid var(--color-border);
++  border-radius: 1rem;
++  background: var(--color-card);
++  box-shadow: 0 .3rem 1.4rem rgb(0 0 0 / .11);
++}
++
++.models-hero {
++  position: relative;
++  isolation: isolate;
++  display: grid;
++  align-content: start;
++  justify-items: start;
++  min-height: 13rem;
++  overflow: hidden;
++  padding: clamp(1.1rem, 2.2vw, 1.75rem);
++  background:
++    radial-gradient(ellipse at 100% 85%, color-mix(in srgb, var(--color-primary) 23%, transparent), transparent 66%),
++    var(--color-card);
++}
++
++.models-hero-label,
++.models-row-icon {
++  display: inline-flex;
++  align-items: center;
++  gap: .45rem;
++  color: var(--color-primary);
++}
++
++.models-hero-label {
++  font-size: .9rem;
++  font-weight: 650;
++}
++
++.models-hero h2 {
++  max-width: 100%;
++  margin-block: .45rem .15rem;
++  color: var(--color-card-foreground);
++  font-size: clamp(1.65rem, 3.6vw, 2.85rem);
++  font-weight: 660;
++  line-height: 1.06;
++  letter-spacing: -.045em;
++  overflow-wrap: anywhere;
++}
++
++.models-hero p {
++  font-size: .9rem;
++  color: var(--color-muted-foreground);
++  overflow-wrap: anywhere;
++}
++
++.models-hero .models-action {
++  margin-top: 1.1rem;
++}
++
++.models-orbit {
++  position: absolute;
++  z-index: -1;
++  inset: 0;
++  overflow: hidden;
++  pointer-events: none;
++  mask-image: linear-gradient(90deg, transparent 50%, black 85%);
++}
++
++.models-orbit i {
++  position: absolute;
++  top: 42%;
++  right: -7%;
++  width: clamp(12rem, 30vw, 27rem);
++  height: clamp(2.5rem, 5vw, 4.5rem);
++  border: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
++  border-radius: 50%;
++}
++
++.models-section-title {
++  margin: 0 0 .6rem;
++  color: var(--color-card-foreground);
++  font-size: 1.24rem;
++  font-weight: 660;
++  line-height: 1.25;
++  letter-spacing: -.028em;
++}
++
++.models-activity {
++  padding: clamp(1.1rem, 2.2vw, 1.75rem);
++}
++
++.models-metrics {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: .75rem;
++  margin-block: .85rem;
++}
++
++.models-metrics > div {
++  display: flex;
++  flex-direction: column;
++  min-width: 0;
++}
++
++.models-metrics > div:nth-child(even) {
++  padding-inline-start: .75rem;
++  border-inline-start: 1px solid var(--color-border);
++}
++
++.models-metrics dt,
++.models-activity-note {
++  color: var(--color-muted-foreground);
++  font-size: .875rem;
++}
++
++.models-metrics dd {
++  order: -1;
++  margin: 0;
++  color: var(--color-card-foreground);
++  font-size: clamp(1.3rem, 2.9vw, 2.25rem);
++  font-weight: 680;
++  line-height: 1.16;
++  letter-spacing: -.045em;
++  font-variant-numeric: tabular-nums;
++  overflow-wrap: anywhere;
++}
++
++.models-activity-note {
++  padding-top: .75rem;
++  border-top: 1px solid var(--color-border);
++  overflow-wrap: anywhere;
++}
++
++.models-settings {
++  padding-inline: 1rem;
++}
++
++.models-setting {
++  display: flex;
++  align-items: center;
++  gap: .7rem;
++  min-height: 4.1rem;
++  padding-block: .55rem;
++}
++
++.models-setting + .models-setting {
++  border-top: 1px solid var(--color-border);
++}
++
++.models-setting h3 {
++  color: var(--color-card-foreground);
++  font-size: .98rem;
++  font-weight: 640;
++}
++
++.models-setting p {
++  font-size: .875rem;
++  overflow-wrap: anywhere;
++}
++
++.models-row-icon {
++  display: grid;
++  flex: none;
++  place-items: center;
++  width: 2.25rem;
++  height: 2.25rem;
++  border-radius: .64rem;
++  background: color-mix(in srgb, var(--color-primary) 13%, transparent);
++}
++
++.models-row-icon svg {
++  width: 1.05rem;
++  height: 1.05rem;
++}
++
++.models-page .models-action {
++  flex: none;
++  min-height: 2.05rem;
++  border-radius: .55rem;
++  font-family: var(--theme-font-sans);
++  font-size: .875rem;
++  font-weight: 600;
++  text-transform: none;
++  letter-spacing: normal;
++}
++
++.models-catalog-header {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  justify-content: space-between;
++  gap: .55rem;
++  margin-bottom: .65rem;
++}
++
++.models-catalog-header .models-section-title {
++  margin: 0;
++}
++
++.models-search {
++  display: flex;
++  align-items: center;
++  gap: .45rem;
++  width: min(13rem, 100%);
++  min-height: 2.25rem;
++  border: 1px solid var(--color-border);
++  border-radius: .6rem;
++  padding-inline: .65rem;
++  background: var(--color-card);
++  color: var(--color-muted-foreground);
++}
++
++.models-search svg {
++  flex: none;
++}
++
++.models-search input {
++  min-width: 0;
++  width: 100%;
++  border: 0;
++  background: transparent;
++  color: var(--color-card-foreground);
++  font: inherit;
++  font-size: .875rem;
++  outline: none;
++}
++
++.models-search:focus-within,
++.models-periods button:focus-visible {
++  outline: 2px solid var(--color-ring);
++  outline-offset: 2px;
++}
++
++.models-catalog {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  gap: .55rem;
++}
++
++.models-page .models-row-title {
++  color: var(--color-card-foreground);
++  font-family: var(--theme-font-sans);
++  font-size: 1rem;
++  font-weight: 650;
++  line-height: 1.3;
++  overflow-wrap: anywhere;
++  letter-spacing: -.012em;
++  text-transform: none;
++}
++
++.models-empty {
++  padding: 2rem 1rem;
++  text-align: center;
++}
++
++.models-periods {
++  display: flex;
++  gap: .2rem;
++  padding: .2rem;
++  border: 1px solid var(--color-border);
++  border-radius: .65rem;
++  background: var(--color-muted);
++}
++
++.models-periods button {
++  min-width: 2.25rem;
++  min-height: 1.75rem;
++  border-radius: .42rem;
++  padding-inline: .45rem;
++  color: var(--color-muted-foreground);
++  font-size: .84rem;
++  font-weight: 620;
++  text-transform: uppercase;
++  cursor: pointer;
++}
++
++.models-periods button[aria-pressed="true"] {
++  background: var(--color-accent);
++  color: var(--color-accent-foreground);
++}
++
++@media (max-width: 48rem) {
++  .models-overview {
++    grid-template-columns: minmax(0, 1fr);
++  }
++  .models-hero {
++    min-height: 11rem;
++  }
++}
++
++@media (max-width: 26rem) {
++  .models-setting > .models-row-icon {
++    display: none;
++  }
++  .models-setting {
++    gap: .45rem;
++  }
++}
+diff --git a/web/src/themes/context.tsx b/web/src/themes/context.tsx
+index b991d8a418..9dac20e25b 100644
+--- a/web/src/themes/context.tsx
++++ b/web/src/themes/context.tsx
+@@ -479,12 +479,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
+         if (cancelled) return;
+         if (resp.themes?.length) {
+           setAvailableThemes(
+-            resp.themes.map((t) => ({
+-              name: t.name,
+-              label: t.label,
+-              description: t.description,
+-              definition: t.definition,
+-            })),
++            resp.themes.map((entry) => {
++              const metadata = entry.definition ?? BUILTIN_THEMES[entry.name] ?? entry;
++              return {
++                name: entry.name,
++                label: metadata.label,
++                description: metadata.description,
++                definition: entry.definition,
++              };
++            }),
+           );
+           // Index any definitions the server shipped (user themes).
+           const defs: Record<string, DashboardTheme> = {};
+diff --git a/web/src/themes/presets.ts b/web/src/themes/presets.ts
+index a6383d759b..c71bf31226 100644
+--- a/web/src/themes/presets.ts
++++ b/web/src/themes/presets.ts
+@@ -68,18 +68,65 @@ export function webPresetFromShared(
+ 
+ export const defaultTheme: DashboardTheme = {
+   name: "default",
+-  label: "Hermes Teal",
+-  description: "Classic dark teal — the canonical Hermes look",
++  label: "Hermes Orange",
++  description: "Charcoal surfaces and a warm orange accent",
+   palette: {
+-    background: { hex: "#041c1c", alpha: 1 },
+-    midground: { hex: "#ffe6cb", alpha: 1 },
+-    foreground: { hex: "#ffffff", alpha: 0 },
+-    warmGlow: "rgba(255, 189, 56, 0.35)",
+-    noiseOpacity: 1,
++    background: { hex: "#141211", alpha: 1 },
++    midground: { hex: "#f7eae1", alpha: 1 },
++    foreground: { hex: "#fff6ef", alpha: 0 },
++    warmGlow: "rgba(244, 126, 52, 0.22)",
++    noiseOpacity: 0,
+   },
+-  typography: DEFAULT_TYPOGRAPHY,
+-  layout: DEFAULT_LAYOUT,
+-  terminalBackground: "#000000",
++  typography: {
++    ...DEFAULT_TYPOGRAPHY,
++    fontSans: `-apple-system, BlinkMacSystemFont, ${SYSTEM_SANS}`,
++    lineHeight: "1.5",
++  },
++  layout: { ...DEFAULT_LAYOUT, radius: "0.75rem" },
++  colorOverrides: {
++    card: "#1e1a18",
++    cardForeground: "#f7eae1",
++    popover: "#27201c",
++    popoverForeground: "#f7eae1",
++    primary: "#ff9a5b",
++    primaryForeground: "#21130c",
++    secondary: "#322720",
++    secondaryForeground: "#f7eae1",
++    muted: "#28211d",
++    mutedForeground: "#c5b3a8",
++    accent: "#4a2d1d",
++    accentForeground: "#ffba91",
++    border: "#3a302a",
++    input: "#554338",
++    ring: "#ff9a5b",
++  },
++  seriesColors: { inputTokenAccent: "#ff9a5b", outputTokenAccent: "#79c9ae" },
++  swatchColors: ["#141211", "#27201c", "#ff9a5b"],
++  componentStyles: {
++    sidebar: { background: "#1b1715" },
++  },
++  customCSS: `
++    :root {
++      --font-rules-compressed: var(--theme-font-sans);
++      --font-rules-expanded: var(--theme-font-sans);
++    }
++    #app-sidebar nav a {
++      margin-inline: .4rem;
++      padding-inline: .8rem;
++      border-radius: .6rem;
++      letter-spacing: normal;
++      text-transform: none;
++    }
++    #app-sidebar nav a[aria-current="page"] {
++      background: #38271e;
++      color: #ffac7c;
++      font-weight: 620;
++    }
++    #app-sidebar nav a[aria-current="page"] > span:last-child {
++      display: none;
++    }
++  `,
++  terminalBackground: "#100e0d",
+ };
+ 
+ export const midnightTheme: DashboardTheme = {
+@@ -229,17 +276,17 @@ export const nousBlueTheme: DashboardTheme = {
+  * dashboard scales up. For users who find the default 15px UI too dense.
+  */
+ export const defaultLargeTheme: DashboardTheme = {
++  ...defaultTheme,
+   name: "default-large",
+-  label: "Hermes Teal (Large)",
+-  description: "Hermes Teal with bigger fonts and roomier spacing",
+-  palette: defaultTheme.palette,
++  label: "Hermes Orange (Large)",
++  description: "Hermes Orange with bigger fonts and roomier spacing",
+   typography: {
+-    ...DEFAULT_TYPOGRAPHY,
++    ...defaultTheme.typography,
+     baseSize: "18px",
+     lineHeight: "1.65",
+   },
+   layout: {
+-    ...DEFAULT_LAYOUT,
++    ...defaultTheme.layout,
+     density: "spacious",
+   },
+ };
+-- 
+2.53.0
+
