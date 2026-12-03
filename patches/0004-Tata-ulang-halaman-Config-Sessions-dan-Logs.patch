@@ -1,0 +1,528 @@
+From d256e442f38eb466490811d66101c96177bf8450 Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 22:28:00 +0700
+Subject: [PATCH] Tata ulang halaman Config Sessions dan Logs
+
+---
+ web/src/App.tsx                  |   2 +
+ web/src/pages/ConfigPage.tsx     |  56 ++++----
+ web/src/pages/LogsPage.tsx       |   9 +-
+ web/src/pages/SessionsPage.tsx   |  64 ++++-----
+ web/src/themes/hermes-orange.css | 217 +++++++++++++++++++++++++++++++
+ 5 files changed, 273 insertions(+), 75 deletions(-)
+
+diff --git a/web/src/App.tsx b/web/src/App.tsx
+index a51d10aac5..0e66b1958b 100644
+--- a/web/src/App.tsx
++++ b/web/src/App.tsx
+@@ -739,6 +739,8 @@ export default function App() {
+                   : "pt-2 sm:pt-4 lg:pt-6",
+                 isDocsRoute && "min-h-0 flex-1",
+                 (isDocsRoute || isChatRoute) && "dashboard-route-wide",
++                ["/config", "/sessions", "/logs"].includes(normalizedPath) &&
++                  "dashboard-route-workspace",
+               )}
+             >
+               <PluginSlot name="pre-main" />
+diff --git a/web/src/pages/ConfigPage.tsx b/web/src/pages/ConfigPage.tsx
+index 9bb2f9a4a8..df247098d2 100644
+--- a/web/src/pages/ConfigPage.tsx
++++ b/web/src/pages/ConfigPage.tsx
+@@ -1,3 +1,4 @@
++import { Fragment } from "react";
+ import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
+ import {
+   Code,
+@@ -397,28 +398,19 @@ export default function ConfigPage() {
+       lastCat = cat;
+ 
+       return (
+-        <div key={key}>
++        <Fragment key={key}>
+           {showCatBadge && (
+-            <div className="flex items-center gap-2 pt-4 pb-2 first:pt-0">
+-              <CategoryIcon
+-                category={cat}
+-                className="h-4 w-4 text-muted-foreground"
+-              />
+-              <span className="font-mondwest text-display text-xs font-semibold tracking-wider text-muted-foreground">
+-                {prettyCategoryName(cat)}
+-              </span>
+-              <div className="flex-1 border-t border-border" />
+-            </div>
++            <h4 className="workspace-config-section">
++              <CategoryIcon category={cat} className="size-4" />
++              {prettyCategoryName(cat)}
++            </h4>
+           )}
+           {showSection && (
+-            <div className="flex items-center gap-2 pt-4 pb-2 first:pt-0">
+-              <span className="font-mondwest text-display text-xs font-semibold tracking-wider text-muted-foreground">
+-                {section.replace(/_/g, " ")}
+-              </span>
+-              <div className="flex-1 border-t border-border" />
+-            </div>
++            <h4 className="workspace-config-section">
++              {section.replace(/_/g, " ")}
++            </h4>
+           )}
+-          <div className="py-1">
++          <div className="workspace-config-field">
+             <AutoField
+               schemaKey={key}
+               schema={s}
+@@ -426,17 +418,17 @@ export default function ConfigPage() {
+               onChange={(v) => setConfig(setNestedValue(config, key, v))}
+             />
+           </div>
+-        </div>
++        </Fragment>
+       );
+     });
+   };
+ 
+   return (
+-    <div className="flex flex-col gap-4">
++    <div className="workspace-config flex flex-col gap-4">
+       <PluginSlot name="config:top" />
+       <Toast toast={toast} />
+ 
+-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
++      <div className="workspace-config-toolbar flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+         <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+           <Settings2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+           <code className="min-w-0 flex-1 break-words text-xs text-muted-foreground bg-muted/50 px-2 py-0.5">
+@@ -548,10 +540,10 @@ export default function ConfigPage() {
+           </CardContent>
+         </Card>
+       ) : (
+-        <div className="flex flex-col sm:flex-row gap-4">
+-          <aside aria-label={t.config.filters} className="sm:w-56 sm:shrink-0">
+-            <div className="sm:sticky sm:top-4">
+-              <div className="flex flex-col border border-border bg-muted/20">
++        <div className="workspace-config-layout flex flex-col gap-4 sm:flex-row">
++          <aside aria-label={t.config.filters} className="workspace-config-aside sm:w-56 sm:shrink-0">
++            <div className="workspace-config-sticky sm:sticky sm:top-4">
++              <div className="workspace-config-navigation flex flex-col border border-border bg-muted/20">
+                 <div className="hidden sm:flex items-center gap-2 px-3 py-2 border-b border-border">
+                   <Filter className="h-3 w-3 text-text-tertiary" />
+                   <span className="font-mondwest text-display text-xs tracking-[0.12em] text-text-secondary">
+@@ -575,7 +567,7 @@ export default function ConfigPage() {
+                           setSearchQuery("");
+                           setActiveCategory(cat);
+                         }}
+-                        className="rounded-none whitespace-nowrap px-2 py-1 text-xs"
++                        className="workspace-config-category whitespace-nowrap px-2 py-1 text-xs"
+                       >
+                         <CategoryIcon
+                           category={cat}
+@@ -603,8 +595,8 @@ export default function ConfigPage() {
+ 
+           <div className="flex-1 min-w-0">
+             {isSearching ? (
+-              <Card>
+-                <CardHeader className="py-3 px-4">
++              <Card className="workspace-config-card">
++                <CardHeader className="workspace-config-card-header py-3 px-4">
+                   <div className="flex items-center justify-between">
+                     <CardTitle className="text-sm flex items-center gap-2">
+                       <Search className="h-4 w-4" />
+@@ -619,7 +611,7 @@ export default function ConfigPage() {
+                     </Badge>
+                   </div>
+                 </CardHeader>
+-                <CardContent className="grid gap-2 px-4 pb-4">
++                <CardContent className="workspace-config-fields grid gap-2 px-4 pb-4">
+                   {searchMatchedFields.length === 0 ? (
+                     <p className="text-sm text-muted-foreground text-center py-8">
+                       {t.config.noFieldsMatch.replace("{query}", searchQuery)}
+@@ -631,8 +623,8 @@ export default function ConfigPage() {
+               </Card>
+             ) : (
+               /* Active category */
+-              <Card>
+-                <CardHeader className="py-3 px-4">
++              <Card className="workspace-config-card">
++                <CardHeader className="workspace-config-card-header py-3 px-4">
+                   <div className="flex items-center justify-between">
+                     <CardTitle className="text-sm flex items-center gap-2">
+                       <CategoryIcon
+@@ -650,7 +642,7 @@ export default function ConfigPage() {
+                     </Badge>
+                   </div>
+                 </CardHeader>
+-                <CardContent className="grid gap-2 px-4 pb-4">
++                <CardContent className="workspace-config-fields grid gap-2 px-4 pb-4">
+                   {renderFields(activeFields)}
+                 </CardContent>
+               </Card>
+diff --git a/web/src/pages/LogsPage.tsx b/web/src/pages/LogsPage.tsx
+index 8182092b01..d589dee860 100644
+--- a/web/src/pages/LogsPage.tsx
++++ b/web/src/pages/LogsPage.tsx
+@@ -163,7 +163,7 @@ export default function LogsPage() {
+       <div
+         role="toolbar"
+         aria-label={t.logs.title}
+-        className="flex min-w-0 max-w-full flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-6 sm:gap-y-3"
++        className="workspace-log-toolbar flex min-w-0 max-w-full flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-6 sm:gap-y-3"
+       >
+         <FilterGroup label={t.logs.file} className={filterGroupClass}>
+           <Segmented
+@@ -208,11 +208,14 @@ export default function LogsPage() {
+       </div>
+ 
+       <Card className="min-w-0 max-w-full overflow-hidden">
+-        <CardHeader className="py-3 px-4">
++        <CardHeader className="workspace-log-header py-3 px-4">
+           <CardTitle className="text-sm flex items-center gap-2">
+             <FileText className="h-4 w-4" />
+             {file}.log
+           </CardTitle>
++          <Badge tone="secondary" className="text-xs">
++            {t.logs.lines} {lines.length}
++          </Badge>
+         </CardHeader>
+         <CardContent className="p-0">
+           {error && (
+@@ -235,7 +238,7 @@ export default function LogsPage() {
+               return (
+                 <div
+                   key={i}
+-                  className={`${LINE_COLORS[cls]} hover:bg-secondary/20 px-1 -mx-1`}
++                  className={`workspace-log-line ${LINE_COLORS[cls]} hover:bg-secondary/20 px-1 -mx-1`}
+                 >
+                   {line}
+                 </div>
+diff --git a/web/src/pages/SessionsPage.tsx b/web/src/pages/SessionsPage.tsx
+index 2653428557..2518c79199 100644
+--- a/web/src/pages/SessionsPage.tsx
++++ b/web/src/pages/SessionsPage.tsx
+@@ -1638,40 +1638,22 @@ export default function SessionsPage() {
+       </Dialog>
+ 
+       {stats && (
+-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border border-border bg-background-base/40 px-4 py-3">
+-          <div className="flex flex-col">
+-            <span className="text-lg font-semibold tabular-nums leading-none">
+-              {stats.total}
+-            </span>
+-            <span className="text-xs text-muted-foreground">Total</span>
+-          </div>
+-          <div className="flex flex-col">
+-            <span className="text-lg font-semibold tabular-nums leading-none text-success">
+-              {stats.active_store}
+-            </span>
+-            <span className="text-xs text-muted-foreground">Active in store</span>
+-          </div>
+-          <div className="flex flex-col">
+-            <span className="text-lg font-semibold tabular-nums leading-none">
+-              {stats.archived}
+-            </span>
+-            <span className="text-xs text-muted-foreground">Archived</span>
+-          </div>
+-          <div className="flex flex-col">
+-            <span className="text-lg font-semibold tabular-nums leading-none">
+-              {stats.messages}
+-            </span>
+-            <span className="text-xs text-muted-foreground">Messages</span>
+-          </div>
+-          {Object.keys(stats.by_source).length > 0 && (
+-            <div className="flex flex-col">
+-              <span className="text-lg font-semibold tabular-nums leading-none">
+-                {Object.keys(stats.by_source).length}
+-              </span>
+-              <span className="text-xs text-muted-foreground">Sources</span>
++        <dl className="workspace-session-metrics">
++          {[
++            { label: "Total", value: stats.total },
++            { label: "Active in store", value: stats.active_store },
++            { label: "Archived", value: stats.archived },
++            { label: "Messages", value: stats.messages },
++            ...(Object.keys(stats.by_source).length > 0
++              ? [{ label: "Sources", value: Object.keys(stats.by_source).length }]
++              : []),
++          ].map(({ label, value }) => (
++            <div key={label} className="workspace-session-metric">
++              <dt>{label}</dt>
++              <dd>{value}</dd>
+             </div>
+-          )}
+-        </div>
++          ))}
++        </dl>
+       )}
+ 
+       {alerts.length > 0 && (
+@@ -1761,7 +1743,7 @@ export default function SessionsPage() {
+       )}
+ 
+       {(showOverviewTab && !isSearching) || showList ? (
+-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:gap-3">
++        <div className="workspace-session-toolbar flex w-full min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3">
+             <Segmented
+               className="w-fit shrink-0"
+@@ -2063,11 +2045,10 @@ export default function SessionsPage() {
+           </>
+         )
+       ) : (
+-        <div className="flex min-w-0 flex-col gap-4">
+-          {platformEntries.length > 0 && status && (
+-            <PlatformsCard platforms={platformEntries} />
+-          )}
+-
++        <div
++          className="workspace-session-overview"
++          data-with-platforms={Boolean(platformEntries.length && status && recentSessions.length)}
++        >
+           {recentSessions.length > 0 && (
+             <Card className="min-w-0 max-w-full overflow-hidden">
+               <CardHeader className="min-w-0">
+@@ -2083,7 +2064,7 @@ export default function SessionsPage() {
+                 {recentSessions.map((s) => (
+                   <div
+                     key={s.id}
+-                    className="flex min-w-0 max-w-full flex-col gap-2 border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
++                    className="workspace-session-recent flex min-w-0 max-w-full flex-col gap-2 border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                   >
+                     <div className="flex min-w-0 flex-1 flex-col gap-1">
+                       <span
+@@ -2127,6 +2108,9 @@ export default function SessionsPage() {
+               </CardContent>
+             </Card>
+           )}
++          {platformEntries.length > 0 && status && (
++            <PlatformsCard platforms={platformEntries} />
++          )}
+         </div>
+       )}
+ 
+diff --git a/web/src/themes/hermes-orange.css b/web/src/themes/hermes-orange.css
+index 86fafc360c..dd2d7d2784 100644
+--- a/web/src/themes/hermes-orange.css
++++ b/web/src/themes/hermes-orange.css
+@@ -261,3 +261,220 @@
+ :is(.dashboard-route, .dashboard-header, [role="dialog"]) button[role="switch"][aria-checked="true"] > span {
+   background: var(--color-primary);
+ }
++
++.dashboard-route-workspace {
++  max-width: 160rem;
++  padding-inline: clamp(.85rem, 2vw, 2.75rem);
++}
++
++.workspace-config-toolbar,
++.workspace-config-navigation,
++.workspace-session-toolbar,
++.workspace-log-toolbar {
++  padding: .85rem 1rem;
++  border: 1px solid var(--dashboard-line);
++  border-radius: .85rem;
++  background: var(--color-card);
++}
++
++.workspace-config-toolbar code {
++  padding: .55rem .7rem;
++  border-radius: .45rem;
++  background: var(--color-muted);
++}
++
++.workspace-config-navigation {
++  padding: .35rem;
++}
++
++.workspace-config-navigation > div:first-child {
++  border-color: var(--dashboard-line);
++}
++
++.workspace-config-category {
++  min-height: 2.05rem;
++  border-radius: .48rem;
++  font-family: var(--theme-font-sans);
++  font-size: .875rem;
++  letter-spacing: normal;
++}
++
++.workspace-config-card {
++  container: config-fields / inline-size;
++}
++
++.workspace-config-card-header {
++  padding: 1rem 1.2rem;
++}
++
++.workspace-config-card-header h3,
++.workspace-log-header h3 {
++  font-size: 1.12rem;
++}
++
++.workspace-config-fields {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  gap: .8rem;
++  padding: 1.05rem;
++}
++
++.workspace-config-section {
++  display: flex;
++  grid-column: 1 / -1;
++  align-items: center;
++  gap: .5rem;
++  padding-top: .45rem;
++  color: var(--color-accent-foreground);
++  font-size: .88rem;
++  font-weight: 650;
++}
++
++.workspace-config-field {
++  min-width: 0;
++  padding: .78rem .86rem;
++  border: 1px solid var(--dashboard-line);
++  border-radius: .65rem;
++  background: color-mix(in srgb, var(--color-card) 67%, var(--background-base));
++}
++
++.workspace-config-field label,
++.workspace-config-field .text-display {
++  font-family: var(--theme-font-sans);
++  letter-spacing: normal;
++  text-transform: none;
++}
++
++.workspace-config-field :where(input, select, textarea) {
++  background: var(--background-base);
++}
++
++@container config-fields (min-width: 44rem) {
++  .workspace-config-fields {
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++  }
++
++  .workspace-config-field:has(textarea) {
++    grid-column: 1 / -1;
++  }
++}
++
++@media (min-width: 64rem) {
++  .workspace-config-toolbar {
++    position: sticky;
++    z-index: 3;
++    top: .4rem;
++    box-shadow: 0 .35rem 1.25rem rgb(0 0 0 / .2);
++  }
++
++  .workspace-config-layout {
++    gap: 1.2rem;
++  }
++
++  .workspace-config-aside {
++    width: clamp(13.5rem, 14vw, 20rem);
++  }
++
++  .workspace-config-sticky {
++    top: 5rem;
++  }
++}
++
++.workspace-session-metrics {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
++  gap: .72rem;
++}
++
++.workspace-session-metric {
++  display: flex;
++  flex-direction: column;
++  gap: .3rem;
++  padding: .95rem 1rem;
++  border: 1px solid var(--dashboard-line);
++  border-radius: .82rem;
++  background: var(--color-card);
++}
++
++.workspace-session-metric:first-child {
++  border-color: color-mix(in srgb, var(--color-primary) 32%, var(--dashboard-line));
++  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--color-primary) 17%, transparent), transparent 77%), var(--color-card);
++}
++
++.workspace-session-metric dt {
++  color: var(--color-muted-foreground);
++  font-size: .85rem;
++}
++
++.workspace-session-metric dd {
++  order: -1;
++  color: var(--color-card-foreground);
++  font-size: clamp(1.55rem, 2.8vw, 2.35rem);
++  font-weight: 680;
++  line-height: 1.05;
++  letter-spacing: -.055em;
++  font-variant-numeric: tabular-nums;
++}
++
++.workspace-session-overview {
++  display: grid;
++  align-items: start;
++  grid-template-columns: minmax(0, 1fr);
++  gap: 1rem;
++}
++
++.workspace-session-recent {
++  border-radius: .68rem;
++  background: var(--background-base);
++}
++
++@media (min-width: 79rem) {
++  .workspace-session-overview[data-with-platforms="true"] {
++    grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr);
++  }
++}
++
++.workspace-log-toolbar {
++  align-items: center;
++}
++
++.workspace-log-toolbar :where([role="radiogroup"]) {
++  flex-wrap: wrap;
++}
++
++.workspace-log-header {
++  display: flex;
++  flex-direction: row;
++  align-items: center;
++  justify-content: space-between;
++  gap: .6rem;
++}
++
++.workspace-log-header h3 {
++  text-transform: none;
++  font-family: var(--theme-font-mono);
++}
++
++.dashboard-log-output {
++  min-height: 20rem;
++  max-height: max(22rem, calc(100dvh - 13rem));
++  padding: .65rem 1rem;
++  font-size: .875rem;
++  line-height: 1.58;
++  font-variant-numeric: tabular-nums;
++}
++
++.workspace-log-line {
++  padding: .12rem .45rem;
++  border-bottom: 1px solid color-mix(in srgb, var(--dashboard-line) 55%, transparent);
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
++}
++
++.workspace-log-line:nth-of-type(even) {
++  background: color-mix(in srgb, var(--color-card) 49%, transparent);
++}
++
++.workspace-log-line:hover {
++  background: var(--color-muted);
++}
+-- 
+2.56.1.windows.1
+

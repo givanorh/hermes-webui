@@ -13,3 +13,5 @@ Format: [status] judul | pemilik | branch
 [review] Selaraskan halaman MCP dan navigasi dengan Hermes Orange | codex | codex/mcp-orange
 
 [review] Terapkan desain Hermes Orange ke seluruh dashboard | codex | codex/dashboard-orange
+
+[review] Tata ulang halaman Config, Sessions, dan Logs | codex | codex/desktop-workspaces
