@@ -1,0 +1,1263 @@
+From 31b34c667f3bdbd1943ecc1e0a35b4a74533912c Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 22:08:55 +0700
+Subject: [PATCH] Selaraskan desain seluruh dashboard Hermes Orange
+
+---
+ web/src/App.tsx                              |   6 +-
+ web/src/components/AutomationBlueprints.tsx  |   6 +-
+ web/src/components/BackendMigrationCard.tsx  |   4 +-
+ web/src/components/ChatSessionList.tsx       |   2 +-
+ web/src/components/ChatWorkspacePicker.tsx   |   2 +-
+ web/src/components/ConfirmDialog.tsx         |   2 +-
+ web/src/components/DashboardMovingModal.tsx  |   2 +-
+ web/src/components/HermesConsoleModal.tsx    |   4 +-
+ web/src/components/LanguageSwitcher.tsx      |   2 +-
+ web/src/components/LoadErrorNotice.tsx       |   4 +-
+ web/src/components/ModelPickerDialog.tsx     |   2 +-
+ web/src/components/MultiplexMigrateOffer.tsx |   4 +-
+ web/src/components/OAuthLoginModal.tsx       |   2 +-
+ web/src/components/OAuthProvidersCard.tsx    |   6 +-
+ web/src/components/PlatformsCard.tsx         |   4 +-
+ web/src/components/ScheduleBuilder.tsx       |   2 +-
+ web/src/components/SkillEditorDialog.tsx     |   2 +-
+ web/src/components/ThemeSwitcher.tsx         |   2 +-
+ web/src/components/ToolsetConfigDrawer.tsx   |   4 +-
+ web/src/components/dashboard-badge.tsx       |   6 +
+ web/src/components/dashboard-button.tsx      |   7 +
+ web/src/components/dashboard-card.tsx        |  13 +
+ web/src/contexts/PageHeaderProvider.tsx      |  11 +-
+ web/src/lib/dashboard-modal-shell.ts         |   2 +-
+ web/src/pages/AnalyticsPage.tsx              |   4 +-
+ web/src/pages/ChannelsCatalog.tsx            |   6 +-
+ web/src/pages/ChannelsPage.tsx               |   6 +-
+ web/src/pages/ChannelsRelayLink.tsx          |   4 +-
+ web/src/pages/ChatPage.tsx                   |   4 +-
+ web/src/pages/ConfigPage.tsx                 |   6 +-
+ web/src/pages/CronPage.tsx                   |   6 +-
+ web/src/pages/DocsPage.tsx                   |   2 +-
+ web/src/pages/EnvPage.tsx                    |   6 +-
+ web/src/pages/FilesPage.tsx                  |   6 +-
+ web/src/pages/LogsPage.tsx                   |   8 +-
+ web/src/pages/McpPage.tsx                    |   6 +-
+ web/src/pages/ModelsPage.tsx                 |   6 +-
+ web/src/pages/PairingPage.tsx                |   6 +-
+ web/src/pages/PluginsPage.tsx                |   6 +-
+ web/src/pages/PluginsPage_updateAll.tsx      |   2 +-
+ web/src/pages/ProfileBuilderPage.tsx         |   6 +-
+ web/src/pages/ProfileCreationReceipt.tsx     |   4 +-
+ web/src/pages/ProfilesPage.tsx               |   6 +-
+ web/src/pages/SessionsPage.tsx               |   6 +-
+ web/src/pages/SkillsPage.tsx                 |   6 +-
+ web/src/pages/SystemPage.tsx                 |   6 +-
+ web/src/pages/WebhooksPage.tsx               |   6 +-
+ web/src/pages/mcp-page.css                   |   9 -
+ web/src/pages/models-page.css                |   9 -
+ web/src/themes/hermes-orange.css             | 263 +++++++++++++++++++
+ web/src/themes/presets.ts                    |  49 +---
+ 51 files changed, 390 insertions(+), 165 deletions(-)
+ create mode 100644 web/src/components/dashboard-badge.tsx
+ create mode 100644 web/src/components/dashboard-button.tsx
+ create mode 100644 web/src/components/dashboard-card.tsx
+ create mode 100644 web/src/themes/hermes-orange.css
+
+diff --git a/web/src/App.tsx b/web/src/App.tsx
+index 92469053cd..a51d10aac5 100644
+--- a/web/src/App.tsx
++++ b/web/src/App.tsx
+@@ -56,7 +56,7 @@ import {
+   X,
+   Zap,
+ } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { SelectionSwitcher } from "@nous-research/ui/ui/components/selection-switcher";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { Typography } from "@nous-research/ui/ui/components/typography/index";
+@@ -732,12 +732,13 @@ export default function App() {
+           <PageHeaderProvider pluginTabs={pluginTabMeta}>
+             <div
+               className={cn(
+-                "relative z-2 flex min-w-0 min-h-0 flex-1 flex-col",
++                "dashboard-route relative z-2 flex min-w-0 min-h-0 flex-1 flex-col",
+                 "px-3 sm:px-6",
+                 isChatRoute
+                   ? "pb-0 pt-1 sm:pt-2 lg:pt-4"
+                   : "pt-2 sm:pt-4 lg:pt-6",
+                 isDocsRoute && "min-h-0 flex-1",
++                (isDocsRoute || isChatRoute) && "dashboard-route-wide",
+               )}
+             >
+               <PluginSlot name="pre-main" />
+@@ -853,6 +854,7 @@ function SidebarNavLink({
+         to={path}
+         end={path === "/sessions"}
+         onClick={closeMobile}
++        data-navigation-section={["/skills", "/profiles", "/docs"].includes(path) || undefined}
+         aria-label={collapsed ? navLabel : undefined}
+         onFocus={collapsed ? showTooltip : undefined}
+         onBlur={collapsed ? hideTooltip : undefined}
+diff --git a/web/src/components/AutomationBlueprints.tsx b/web/src/components/AutomationBlueprints.tsx
+index 76eeccad29..d3d418cd72 100644
+--- a/web/src/components/AutomationBlueprints.tsx
++++ b/web/src/components/AutomationBlueprints.tsx
+@@ -1,12 +1,12 @@
+ import { useCallback, useEffect, useState } from "react";
+ import { Clock, Wand2 } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++import { Badge } from "@/components/dashboard-badge";
+ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+ import { api } from "@/lib/api";
+diff --git a/web/src/components/BackendMigrationCard.tsx b/web/src/components/BackendMigrationCard.tsx
+index fb1149af3a..ca874f541c 100644
+--- a/web/src/components/BackendMigrationCard.tsx
++++ b/web/src/components/BackendMigrationCard.tsx
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+ import { ArrowRightLeft } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Button } from "@/components/dashboard-button";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { ConfirmDialog } from "@nous-research/ui/ui/components/confirm-dialog";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import {
+diff --git a/web/src/components/ChatSessionList.tsx b/web/src/components/ChatSessionList.tsx
+index b286b98bb1..121f762ab5 100644
+--- a/web/src/components/ChatSessionList.tsx
++++ b/web/src/components/ChatSessionList.tsx
+@@ -18,7 +18,7 @@
+  * keeps the chat context focused on switching conversations quickly.
+  */
+ 
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { AlertCircle, MessageSquarePlus, RefreshCw } from "lucide-react";
+diff --git a/web/src/components/ChatWorkspacePicker.tsx b/web/src/components/ChatWorkspacePicker.tsx
+index 403b92129d..5fa1462a2a 100644
+--- a/web/src/components/ChatWorkspacePicker.tsx
++++ b/web/src/components/ChatWorkspacePicker.tsx
+@@ -14,7 +14,7 @@
+  * changed at any time and applies on the next "New chat".
+  */
+ 
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { FolderGit2, RefreshCw } from "lucide-react";
+diff --git a/web/src/components/ConfirmDialog.tsx b/web/src/components/ConfirmDialog.tsx
+index cc4fbf1b77..4384a81a30 100644
+--- a/web/src/components/ConfirmDialog.tsx
++++ b/web/src/components/ConfirmDialog.tsx
+@@ -1,4 +1,4 @@
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { AlertTriangle } from "lucide-react";
+ import { useEffect, useRef } from "react";
+ import { createPortal } from "react-dom";
+diff --git a/web/src/components/DashboardMovingModal.tsx b/web/src/components/DashboardMovingModal.tsx
+index 9b9b589510..d9ccb742be 100644
+--- a/web/src/components/DashboardMovingModal.tsx
++++ b/web/src/components/DashboardMovingModal.tsx
+@@ -1,7 +1,7 @@
+ import { useEffect, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+ import { Bell, ChevronRight, Cloud, SlidersHorizontal } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import type { StatusResponse } from "@/lib/api";
+ import { useI18n } from "@/i18n";
+ 
+diff --git a/web/src/components/HermesConsoleModal.tsx b/web/src/components/HermesConsoleModal.tsx
+index 322e8fd19a..ebac22df96 100644
+--- a/web/src/components/HermesConsoleModal.tsx
++++ b/web/src/components/HermesConsoleModal.tsx
+@@ -6,8 +6,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
+ import { Terminal as XtermTerminal } from "@xterm/xterm";
+ import "@xterm/xterm/css/xterm.css";
+ import { Terminal, X } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { useModalBehavior } from "@/hooks/useModalBehavior";
+ import { useProfileScope } from "@/contexts/useProfileScope";
+ import { api } from "@/lib/api";
+diff --git a/web/src/components/LanguageSwitcher.tsx b/web/src/components/LanguageSwitcher.tsx
+index 02d8d0d4f6..9e376b7b15 100644
+--- a/web/src/components/LanguageSwitcher.tsx
++++ b/web/src/components/LanguageSwitcher.tsx
+@@ -1,7 +1,7 @@
+ import { useState, useRef, useEffect } from "react";
+ import { createPortal } from "react-dom";
+ import { Check } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { BottomSheet } from "@nous-research/ui/ui/components/bottom-sheet";
+ import { Typography } from "@nous-research/ui/ui/components/typography/index";
+ import { useBelowBreakpoint } from "@nous-research/ui/hooks/use-below-breakpoint";
+diff --git a/web/src/components/LoadErrorNotice.tsx b/web/src/components/LoadErrorNotice.tsx
+index 3e17c52fcd..b05933c9f7 100644
+--- a/web/src/components/LoadErrorNotice.tsx
++++ b/web/src/components/LoadErrorNotice.tsx
+@@ -1,6 +1,6 @@
+ import { AlertCircle, RotateCcw } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { Card } from "@nous-research/ui/ui/components/card";
++import { Button } from "@/components/dashboard-button";
++import { Card } from "@/components/dashboard-card";
+ 
+ import { useI18n } from "@/i18n";
+ import { loadErrorCopy } from "@/lib/load-error-copy";
+diff --git a/web/src/components/ModelPickerDialog.tsx b/web/src/components/ModelPickerDialog.tsx
+index 2bca8f3bdb..8432f109dd 100644
+--- a/web/src/components/ModelPickerDialog.tsx
++++ b/web/src/components/ModelPickerDialog.tsx
+@@ -1,4 +1,4 @@
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Checkbox } from "@nous-research/ui/ui/components/checkbox";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+diff --git a/web/src/components/MultiplexMigrateOffer.tsx b/web/src/components/MultiplexMigrateOffer.tsx
+index e71a683109..960ed5dcbc 100644
+--- a/web/src/components/MultiplexMigrateOffer.tsx
++++ b/web/src/components/MultiplexMigrateOffer.tsx
+@@ -1,5 +1,5 @@
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { CardContent } from "@nous-research/ui/ui/components/card";
++import { Button } from "@/components/dashboard-button";
++import { CardContent } from "@/components/dashboard-card";
+ import type { GatewayMigratePlan } from "@/lib/api";
+ 
+ /**
+diff --git a/web/src/components/OAuthLoginModal.tsx b/web/src/components/OAuthLoginModal.tsx
+index 7ae62687dd..457bb3c160 100644
+--- a/web/src/components/OAuthLoginModal.tsx
++++ b/web/src/components/OAuthLoginModal.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useRef, useState } from "react";
+ import { ExternalLink, X, Check, Copy } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+ import { api, type OAuthProvider, type OAuthStartResponse } from "@/lib/api";
+diff --git a/web/src/components/OAuthProvidersCard.tsx b/web/src/components/OAuthProvidersCard.tsx
+index db19636ebd..3500fd36e3 100644
+--- a/web/src/components/OAuthProvidersCard.tsx
++++ b/web/src/components/OAuthProvidersCard.tsx
+@@ -7,7 +7,7 @@ import {
+   Terminal,
+ } from "lucide-react";
+ import { api, type OAuthProvider } from "@/lib/api";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { CopyButton } from "@nous-research/ui/ui/components/command-block";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import {
+@@ -16,8 +16,8 @@ import {
+   CardDescription,
+   CardHeader,
+   CardTitle,
+-} from "@nous-research/ui/ui/components/card";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++} from "@/components/dashboard-card";
++import { Badge } from "@/components/dashboard-badge";
+ import { ConfirmDialog } from "@nous-research/ui/ui/components/confirm-dialog";
+ import { OAuthLoginModal } from "@/components/OAuthLoginModal";
+ import { useI18n } from "@/i18n";
+diff --git a/web/src/components/PlatformsCard.tsx b/web/src/components/PlatformsCard.tsx
+index e135f9566f..7c9ae5b6c0 100644
+--- a/web/src/components/PlatformsCard.tsx
++++ b/web/src/components/PlatformsCard.tsx
+@@ -1,8 +1,8 @@
+ import { AlertTriangle, PowerOff, Radio, Wifi, WifiOff } from "lucide-react";
+ import type { PlatformStatus } from "@/lib/api";
+ import { isoTimeAgo } from "@/lib/utils";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
++import { Badge } from "@/components/dashboard-badge";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
+ import { useI18n } from "@/i18n";
+ 
+ export function PlatformsCard({ platforms }: PlatformsCardProps) {
+diff --git a/web/src/components/ScheduleBuilder.tsx b/web/src/components/ScheduleBuilder.tsx
+index 1348418572..cf9ef8af1d 100644
+--- a/web/src/components/ScheduleBuilder.tsx
++++ b/web/src/components/ScheduleBuilder.tsx
+@@ -2,7 +2,7 @@ import { useCallback } from "react";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { useI18n } from "@/i18n";
+ import {
+   buildScheduleString,
+diff --git a/web/src/components/SkillEditorDialog.tsx b/web/src/components/SkillEditorDialog.tsx
+index aa46f4ebf1..bd6fba010a 100644
+--- a/web/src/components/SkillEditorDialog.tsx
++++ b/web/src/components/SkillEditorDialog.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useState } from "react";
+ import { api } from "@/lib/api";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+diff --git a/web/src/components/ThemeSwitcher.tsx b/web/src/components/ThemeSwitcher.tsx
+index 6c50e01483..215500c5b2 100644
+--- a/web/src/components/ThemeSwitcher.tsx
++++ b/web/src/components/ThemeSwitcher.tsx
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+ import { Palette, Check, Type } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { BottomSheet } from "@nous-research/ui/ui/components/bottom-sheet";
+ import { Typography } from "@nous-research/ui/ui/components/typography/index";
+diff --git a/web/src/components/ToolsetConfigDrawer.tsx b/web/src/components/ToolsetConfigDrawer.tsx
+index 86ee09c26d..d0a2f5e4b9 100644
+--- a/web/src/components/ToolsetConfigDrawer.tsx
++++ b/web/src/components/ToolsetConfigDrawer.tsx
+@@ -8,10 +8,10 @@ import type {
+   ToolsetProvider,
+ } from "@/lib/api";
+ import { useToast } from "@nous-research/ui/hooks/use-toast";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++import { Badge } from "@/components/dashboard-badge";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+diff --git a/web/src/components/dashboard-badge.tsx b/web/src/components/dashboard-badge.tsx
+new file mode 100644
+index 0000000000..7db6b027c9
+--- /dev/null
++++ b/web/src/components/dashboard-badge.tsx
+@@ -0,0 +1,6 @@
++import type { ComponentProps } from "react";
++import { Badge as NousBadge } from "@nous-research/ui/ui/components/badge";
++
++export function Badge(props: ComponentProps<typeof NousBadge>) {
++  return <NousBadge {...props} data-dashboard-badge="" />;
++}
+diff --git a/web/src/components/dashboard-button.tsx b/web/src/components/dashboard-button.tsx
+new file mode 100644
+index 0000000000..1590c4107b
+--- /dev/null
++++ b/web/src/components/dashboard-button.tsx
+@@ -0,0 +1,7 @@
++import type { ComponentProps } from "react";
++import { Button as NousButton } from "@nous-research/ui/ui/components/button";
++
++export function Button(props: ComponentProps<typeof NousButton>) {
++  const appearance = props.ghost ? "ghost" : props.outlined ? "outline" : props.invert ? "muted" : "primary";
++  return <NousButton {...props} data-dashboard-button={appearance} data-dashboard-danger={props.destructive || undefined} />;
++}
+diff --git a/web/src/components/dashboard-card.tsx b/web/src/components/dashboard-card.tsx
+new file mode 100644
+index 0000000000..18931d3742
+--- /dev/null
++++ b/web/src/components/dashboard-card.tsx
+@@ -0,0 +1,13 @@
++import type { ComponentProps } from "react";
++import { Card as NousCard } from "@nous-research/ui/ui/components/card";
++
++export {
++  CardContent,
++  CardDescription,
++  CardHeader,
++  CardTitle,
++} from "@nous-research/ui/ui/components/card";
++
++export function Card(props: ComponentProps<typeof NousCard>) {
++  return <NousCard {...props} data-dashboard-card="" />;
++}
+diff --git a/web/src/contexts/PageHeaderProvider.tsx b/web/src/contexts/PageHeaderProvider.tsx
+index 663dcf12b8..f998052efa 100644
+--- a/web/src/contexts/PageHeaderProvider.tsx
++++ b/web/src/contexts/PageHeaderProvider.tsx
+@@ -35,8 +35,6 @@ export function PageHeaderProvider({
+   const displayTitle = titleOverride ?? defaultTitle;
+ 
+   const isChatRoute = pathname === "/chat" || pathname === "/chat/";
+-  const isModelsRoute = pathname === "/models" || pathname === "/models/";
+-  const isMcpRoute = pathname === "/mcp" || pathname === "/mcp/";
+   /** Env jump-nav is wide — stack below title on small screens so KEYS stays readable. */
+   const isEnvRoute =
+     pathname === "/env" || pathname.startsWith("/env/");
+@@ -55,7 +53,8 @@ export function PageHeaderProvider({
+       <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+         <header
+           className={cn(
+-            "z-1 w-full shrink-0",
++            "dashboard-header z-1 w-full shrink-0",
++            isChatRoute && "dashboard-header-compact",
+             "box-border border-b border-current/20",
+             "bg-background-base",
+             // Mobile stacks title + toolbar — fixed h-14 clips content; desktop stays one row.
+@@ -83,9 +82,7 @@ export function PageHeaderProvider({
+             >
+               <h1
+                 className={cn(
+-                  "font-expanded min-w-0 text-sm font-bold tracking-[0.08em] text-midground",
+-                  isModelsRoute && "models-page-heading",
+-                  isMcpRoute && "mcp-page-heading",
++                  "dashboard-page-title font-expanded min-w-0 text-sm font-bold tracking-[0.08em] text-midground",
+                   afterTitle && isEnvRoute
+                     ? "max-w-full sm:min-w-0 sm:shrink sm:truncate"
+                     : afterTitle
+@@ -126,7 +123,7 @@ export function PageHeaderProvider({
+ 
+         <main
+           className={cn(
+-            "min-h-0 w-full min-w-0 flex-1 flex flex-col",
++            "dashboard-main min-h-0 w-full min-w-0 flex-1 flex flex-col",
+             // Bottom inset for scrolled pages lives on the route outlet wrapper in
+             // `App.tsx` (`w-full min-w-0`) so it pads scrollable content, not flex chrome.
+             isChatRoute
+diff --git a/web/src/lib/dashboard-modal-shell.ts b/web/src/lib/dashboard-modal-shell.ts
+index 64cabbd84c..d148ffacd4 100644
+--- a/web/src/lib/dashboard-modal-shell.ts
++++ b/web/src/lib/dashboard-modal-shell.ts
+@@ -16,7 +16,7 @@ export const DASHBOARD_MODAL_BACKDROP =
+   "fixed inset-0 z-[100] flex items-center justify-center bg-background/85 p-4";
+ 
+ export const DASHBOARD_MODAL_PANEL =
+-  "relative w-full border border-border bg-card shadow-2xl";
++  "dashboard-modal relative w-full border border-border bg-card shadow-2xl";
+ 
+ /**
+  * Outer modals that host a nested picker (e.g. MoA → ModelPickerDialog)
+diff --git a/web/src/pages/AnalyticsPage.tsx b/web/src/pages/AnalyticsPage.tsx
+index f32a27713f..fbfd780a87 100644
+--- a/web/src/pages/AnalyticsPage.tsx
++++ b/web/src/pages/AnalyticsPage.tsx
+@@ -17,10 +17,10 @@ import type {
+   AnalyticsSkillEntry,
+ } from "@/lib/api";
+ import { timeAgo } from "@/lib/utils";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { Stats } from "@nous-research/ui/ui/components/stats";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
+ import { usePageHeader } from "@/contexts/usePageHeader";
+ import { useI18n } from "@/i18n";
+ import { PluginSlot } from "@/plugins";
+diff --git a/web/src/pages/ChannelsCatalog.tsx b/web/src/pages/ChannelsCatalog.tsx
+index 3bb014a2a7..916c67e25c 100644
+--- a/web/src/pages/ChannelsCatalog.tsx
++++ b/web/src/pages/ChannelsCatalog.tsx
+@@ -1,8 +1,8 @@
+ import { useState } from "react";
+ import { Download } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { api } from "@/lib/api";
+ import type { CatalogMessagingPlatform } from "@/lib/api";
+diff --git a/web/src/pages/ChannelsPage.tsx b/web/src/pages/ChannelsPage.tsx
+index 433274a685..a4f698986a 100644
+--- a/web/src/pages/ChannelsPage.tsx
++++ b/web/src/pages/ChannelsPage.tsx
+@@ -16,9 +16,9 @@ import {
+   X,
+ } from "lucide-react";
+ import * as QRCode from "qrcode";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+diff --git a/web/src/pages/ChannelsRelayLink.tsx b/web/src/pages/ChannelsRelayLink.tsx
+index 5addff2e65..b68ca748a2 100644
+--- a/web/src/pages/ChannelsRelayLink.tsx
++++ b/web/src/pages/ChannelsRelayLink.tsx
+@@ -1,8 +1,8 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { Copy, ExternalLink, Link2 } from "lucide-react";
+ import * as QRCode from "qrcode";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { api } from "@/lib/api";
+ import type { MessagingPlatform, RelayLinkCode, RelayLinkedAccount } from "@/lib/api";
+diff --git a/web/src/pages/ChatPage.tsx b/web/src/pages/ChatPage.tsx
+index 6ecee8c559..bfeab1af46 100644
+--- a/web/src/pages/ChatPage.tsx
++++ b/web/src/pages/ChatPage.tsx
+@@ -22,7 +22,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
+ import { WebglAddon } from "@xterm/addon-webgl";
+ import { Terminal } from "@xterm/xterm";
+ import "@xterm/xterm/css/xterm.css";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Typography } from "@nous-research/ui/ui/components/typography/index";
+ import { cn } from "@/lib/utils";
+ import { PanelRight, RotateCcw, X } from "lucide-react";
+@@ -1874,7 +1874,7 @@ export default function ChatPage({ isActive = true }: { isActive?: boolean }) {
+         <div
+           ref={termWrapRef}
+           className={cn(
+-            "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg",
++            "dashboard-terminal relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg",
+             "p-2 sm:p-3",
+           )}
+           style={{
+diff --git a/web/src/pages/ConfigPage.tsx b/web/src/pages/ConfigPage.tsx
+index 1de8fcf6ad..9bb2f9a4a8 100644
+--- a/web/src/pages/ConfigPage.tsx
++++ b/web/src/pages/ConfigPage.tsx
+@@ -41,13 +41,13 @@ import { getNestedValue, setNestedValue } from "@/lib/nested";
+ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+ import { AutoField } from "@/components/AutoField";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
+ import { ConfirmDialog } from "@nous-research/ui/ui/components/confirm-dialog";
+ import { Input } from "@nous-research/ui/ui/components/input";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++import { Badge } from "@/components/dashboard-badge";
+ import { useI18n } from "@/i18n";
+ import { usePageHeader } from "@/contexts/usePageHeader";
+ import { PluginSlot } from "@/plugins";
+diff --git a/web/src/pages/CronPage.tsx b/web/src/pages/CronPage.tsx
+index 0d099ca244..e66f78678c 100644
+--- a/web/src/pages/CronPage.tsx
++++ b/web/src/pages/CronPage.tsx
+@@ -4,8 +4,8 @@ import {
+   createCronTriggerController,
+ } from "@hermes/shared";
+ import { Clock, Pause, Pencil, Play, Trash2, X, Zap } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+@@ -46,7 +46,7 @@ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { useModalBehavior } from "@/hooks/useModalBehavior";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { useI18n } from "@/i18n";
+diff --git a/web/src/pages/DocsPage.tsx b/web/src/pages/DocsPage.tsx
+index fa929377b1..853b4fbb29 100644
+--- a/web/src/pages/DocsPage.tsx
++++ b/web/src/pages/DocsPage.tsx
+@@ -49,7 +49,7 @@ export default function DocsPage() {
+         src={HERMES_DOCS_URL}
+         className={cn(
+           "min-h-0 w-full min-w-0 flex-1",
+-          "rounded-sm border border-current/20",
++          "dashboard-docs rounded-sm border border-current/20",
+           // Docusaurus paints over a transparent <html> / <body> and
+           // relies on the browser's canvas color (light by default) to
+           // fill the viewport. Inheriting the dashboard's dark color
+diff --git a/web/src/pages/EnvPage.tsx b/web/src/pages/EnvPage.tsx
+index afb1f9cf71..4c5f696571 100644
+--- a/web/src/pages/EnvPage.tsx
++++ b/web/src/pages/EnvPage.tsx
+@@ -23,7 +23,7 @@ import { Toast } from "@nous-research/ui/ui/components/toast";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { OAuthProvidersCard } from "@/components/OAuthProvidersCard";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import {
+@@ -32,8 +32,8 @@ import {
+   CardDescription,
+   CardHeader,
+   CardTitle,
+-} from "@nous-research/ui/ui/components/card";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++} from "@/components/dashboard-card";
++import { Badge } from "@/components/dashboard-badge";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { useI18n } from "@/i18n";
+diff --git a/web/src/pages/FilesPage.tsx b/web/src/pages/FilesPage.tsx
+index f972130651..6804c16fa5 100644
+--- a/web/src/pages/FilesPage.tsx
++++ b/web/src/pages/FilesPage.tsx
+@@ -18,9 +18,9 @@ import {
+   Unlink,
+   Upload,
+ } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import {
+   Dialog,
+   DialogContent,
+diff --git a/web/src/pages/LogsPage.tsx b/web/src/pages/LogsPage.tsx
+index 6fce66d270..8182092b01 100644
+--- a/web/src/pages/LogsPage.tsx
++++ b/web/src/pages/LogsPage.tsx
+@@ -8,12 +8,12 @@ import {
+ import { FileText, RefreshCw } from "lucide-react";
+ import { useSearchParams } from "react-router";
+ import { api } from "@/lib/api";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { FilterGroup, Segmented } from "@nous-research/ui/ui/components/segmented";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { useI18n } from "@/i18n";
+ import { usePageHeader } from "@/contexts/usePageHeader";
+@@ -223,7 +223,7 @@ export default function LogsPage() {
+ 
+           <div
+             ref={scrollRef}
+-            className="max-w-full min-h-[400px] max-h-[calc(100vh-220px)] overflow-auto p-4 font-mono-ui text-xs leading-5 break-words"
++            className="dashboard-log-output max-w-full min-h-[400px] max-h-[calc(100vh-220px)] overflow-auto p-4 font-mono-ui text-xs leading-5 break-words"
+           >
+             {lines.length === 0 && !loading && (
+               <p className="text-muted-foreground text-center py-8">
+diff --git a/web/src/pages/McpPage.tsx b/web/src/pages/McpPage.tsx
+index 12ba2073b2..b2f5177fd8 100644
+--- a/web/src/pages/McpPage.tsx
++++ b/web/src/pages/McpPage.tsx
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+ import { KeyRound, Package, Plug, Plus, Power, Search, Server, Trash2, X, Zap } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { api } from "@/lib/api";
+@@ -17,7 +17,7 @@ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { useModalBehavior } from "@/hooks/useModalBehavior";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { usePageHeader } from "@/contexts/usePageHeader";
+diff --git a/web/src/pages/ModelsPage.tsx b/web/src/pages/ModelsPage.tsx
+index 38042c345b..8e3f394f2a 100644
+--- a/web/src/pages/ModelsPage.tsx
++++ b/web/src/pages/ModelsPage.tsx
+@@ -30,10 +30,10 @@ import {
+   shouldCloseOuterModalOnEscape,
+ } from "@/lib/dashboard-modal-shell";
+ import { compactNumber } from "@hermes/shared";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
++import { Badge } from "@/components/dashboard-badge";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+ import { ConfirmDialog } from "@/components/ConfirmDialog";
+ import { useModalBehavior } from "@/hooks/useModalBehavior";
+diff --git a/web/src/pages/PairingPage.tsx b/web/src/pages/PairingPage.tsx
+index 1bbbc8e8ee..d4196c290a 100644
+--- a/web/src/pages/PairingPage.tsx
++++ b/web/src/pages/PairingPage.tsx
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+ import { Check, ShieldCheck, Trash2, Users, X } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+ import { api } from "@/lib/api";
+@@ -10,7 +10,7 @@ import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
+ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { usePageHeader } from "@/contexts/usePageHeader";
+ import { errorMessage } from "@/lib/api-error";
+ 
+diff --git a/web/src/pages/PluginsPage.tsx b/web/src/pages/PluginsPage.tsx
+index d7523a6f60..e28cae00e5 100644
+--- a/web/src/pages/PluginsPage.tsx
++++ b/web/src/pages/PluginsPage.tsx
+@@ -18,13 +18,13 @@ import type {
+   MemoryProviderSetupResult,
+   PluginsHubResponse,
+ } from "@/lib/api";
+-import { Button } from "@nous-research/ui/ui/components/button";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
++import { Button } from "@/components/dashboard-button";
++import { Badge } from "@/components/dashboard-badge";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { CommandBlock, CopyButton } from "@nous-research/ui/ui/components/command-block";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
+ import { ConfirmDialog } from "@nous-research/ui/ui/components/confirm-dialog";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+diff --git a/web/src/pages/PluginsPage_updateAll.tsx b/web/src/pages/PluginsPage_updateAll.tsx
+index 4a846a03fd..dd873f5c65 100644
+--- a/web/src/pages/PluginsPage_updateAll.tsx
++++ b/web/src/pages/PluginsPage_updateAll.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useState } from "react";
+ import { RefreshCw } from "lucide-react";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+diff --git a/web/src/pages/ProfileBuilderPage.tsx b/web/src/pages/ProfileBuilderPage.tsx
+index 65c4904758..f14169e73b 100644
+--- a/web/src/pages/ProfileBuilderPage.tsx
++++ b/web/src/pages/ProfileBuilderPage.tsx
+@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { useNavigate } from "react-router";
+ import { PROFILE_ID_ARG_RE } from "@hermes/shared/profile-id";
+ import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Card, CardContent } from "@/components/dashboard-card";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { Checkbox } from "@nous-research/ui/ui/components/checkbox";
+diff --git a/web/src/pages/ProfileCreationReceipt.tsx b/web/src/pages/ProfileCreationReceipt.tsx
+index d92e3a286c..2e59b91f52 100644
+--- a/web/src/pages/ProfileCreationReceipt.tsx
++++ b/web/src/pages/ProfileCreationReceipt.tsx
+@@ -1,6 +1,6 @@
+ import { X } from "lucide-react";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Card, CardContent } from "@/components/dashboard-card";
++import { Button } from "@/components/dashboard-button";
+ import { useI18n } from "@/i18n";
+ 
+ export interface CreationReceipt {
+diff --git a/web/src/pages/ProfilesPage.tsx b/web/src/pages/ProfilesPage.tsx
+index 991e6506f4..715c21a07c 100644
+--- a/web/src/pages/ProfilesPage.tsx
++++ b/web/src/pages/ProfilesPage.tsx
+@@ -33,9 +33,9 @@ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { useModalBehavior } from "@/hooks/useModalBehavior";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Card, CardContent } from "@/components/dashboard-card";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import {
+diff --git a/web/src/pages/SessionsPage.tsx b/web/src/pages/SessionsPage.tsx
+index 1b1816400e..2653428557 100644
+--- a/web/src/pages/SessionsPage.tsx
++++ b/web/src/pages/SessionsPage.tsx
+@@ -59,13 +59,13 @@ import { StructuredReasoning } from "@/components/StructuredReasoning";
+ import { PlatformsCard } from "@/components/PlatformsCard";
+ import { shouldRenderStructuredReasoning } from "@/lib/reasoning-markup";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Button } from "@/components/dashboard-button";
+ import { Checkbox } from "@nous-research/ui/ui/components/checkbox";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { Segmented } from "@nous-research/ui/ui/components/segmented";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
++import { Badge } from "@/components/dashboard-badge";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
+ import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { Input } from "@nous-research/ui/ui/components/input";
+diff --git a/web/src/pages/SkillsPage.tsx b/web/src/pages/SkillsPage.tsx
+index f8184883af..805728f804 100644
+--- a/web/src/pages/SkillsPage.tsx
++++ b/web/src/pages/SkillsPage.tsx
+@@ -46,9 +46,9 @@ import { SkillEditorDialog } from "@/components/SkillEditorDialog";
+ import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Card, CardContent, CardHeader, CardTitle } from "@nous-research/ui/ui/components/card";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard-card";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { ListItem } from "@nous-research/ui/ui/components/list-item";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { Switch } from "@nous-research/ui/ui/components/switch";
+diff --git a/web/src/pages/SystemPage.tsx b/web/src/pages/SystemPage.tsx
+index e5a1ee14a3..d36f9d604b 100644
+--- a/web/src/pages/SystemPage.tsx
++++ b/web/src/pages/SystemPage.tsx
+@@ -27,11 +27,11 @@ import {
+   Upload,
+   X,
+ } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Checkbox } from "@nous-research/ui/ui/components/checkbox";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+diff --git a/web/src/pages/WebhooksPage.tsx b/web/src/pages/WebhooksPage.tsx
+index be2ad5789c..6f626534d1 100644
+--- a/web/src/pages/WebhooksPage.tsx
++++ b/web/src/pages/WebhooksPage.tsx
+@@ -9,8 +9,8 @@ import {
+   Webhook,
+   X,
+ } from "lucide-react";
+-import { Badge } from "@nous-research/ui/ui/components/badge";
+-import { Button } from "@nous-research/ui/ui/components/button";
++import { Badge } from "@/components/dashboard-badge";
++import { Button } from "@/components/dashboard-button";
+ import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
+ import { Spinner } from "@nous-research/ui/ui/components/spinner";
+ import { H2 } from "@nous-research/ui/ui/components/typography/h2";
+@@ -22,7 +22,7 @@ import { useToast } from "@nous-research/ui/hooks/use-toast";
+ import { useConfirmDelete } from "@nous-research/ui/hooks/use-confirm-delete";
+ import { useModalBehavior } from "@/hooks/useModalBehavior";
+ import { Toast } from "@nous-research/ui/ui/components/toast";
+-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
++import { Card, CardContent } from "@/components/dashboard-card";
+ import { Input } from "@nous-research/ui/ui/components/input";
+ import { Label } from "@nous-research/ui/ui/components/label";
+ import { usePageHeader } from "@/contexts/usePageHeader";
+diff --git a/web/src/pages/mcp-page.css b/web/src/pages/mcp-page.css
+index 700fdf2015..253aaf4927 100644
+--- a/web/src/pages/mcp-page.css
++++ b/web/src/pages/mcp-page.css
+@@ -1,12 +1,3 @@
+-.mcp-page-heading {
+-  font-family: var(--theme-font-sans);
+-  font-size: clamp(1.35rem, 3vw, 2rem);
+-  font-weight: 670;
+-  line-height: 1.15;
+-  letter-spacing: -.045em;
+-  text-transform: none;
+-}
+-
+ .mcp-page {
+   display: grid;
+   gap: 1.5rem;
+diff --git a/web/src/pages/models-page.css b/web/src/pages/models-page.css
+index 42c61258dd..169017f319 100644
+--- a/web/src/pages/models-page.css
++++ b/web/src/pages/models-page.css
+@@ -1,12 +1,3 @@
+-.models-page-heading {
+-  font-family: var(--theme-font-sans);
+-  font-size: clamp(1.35rem, 3vw, 2rem);
+-  font-weight: 670;
+-  line-height: 1.15;
+-  letter-spacing: -.045em;
+-  text-transform: none;
+-}
+-
+ .models-page {
+   display: flex;
+   flex-direction: column;
+diff --git a/web/src/themes/hermes-orange.css b/web/src/themes/hermes-orange.css
+new file mode 100644
+index 0000000000..86fafc360c
+--- /dev/null
++++ b/web/src/themes/hermes-orange.css
+@@ -0,0 +1,263 @@
++:root {
++  --font-rules-compressed: var(--theme-font-sans);
++  --font-rules-expanded: var(--theme-font-sans);
++  --font-mondwest: var(--theme-font-sans);
++  --dashboard-line: var(--color-border);
++  --dashboard-raised: color-mix(in srgb, var(--color-card) 93%, var(--color-primary));
++  --dashboard-focus: 2px solid var(--color-ring);
++}
++
++#app-sidebar .dashboard-brand-icon {
++  display: grid;
++  flex: none;
++  place-items: center;
++  width: 2rem;
++  height: 2rem;
++  border-radius: .62rem;
++  color: var(--color-primary-foreground);
++  background: var(--color-primary);
++}
++
++#app-sidebar .dashboard-brand-icon svg {
++  width: 1.08rem;
++  height: 1.08rem;
++}
++
++#app-sidebar .dashboard-wordmark {
++  color: var(--color-card-foreground);
++  font-family: var(--theme-font-sans);
++  font-size: 1rem;
++  line-height: 1.2;
++  letter-spacing: -.02em;
++  white-space: nowrap;
++  text-transform: none;
++}
++
++#app-sidebar .dashboard-wordmark br,
++#app-sidebar nav a[aria-current="page"] > span:last-child {
++  display: none;
++}
++
++#app-sidebar nav a {
++  min-height: 2.12rem;
++  margin-inline: .4rem;
++  padding: .44rem .8rem;
++  border-radius: .6rem;
++  letter-spacing: normal;
++  text-transform: none;
++}
++
++#app-sidebar nav li:has(> [data-navigation-section="true"]) {
++  margin-top: .42rem;
++  padding-top: .42rem;
++  border-top: 1px solid var(--dashboard-line);
++}
++
++#app-sidebar nav a[aria-current="page"] {
++  background: var(--color-accent);
++  color: var(--color-accent-foreground);
++  font-weight: 650;
++}
++
++.dashboard-header {
++  border-color: var(--dashboard-line);
++  background: var(--color-card);
++}
++
++.dashboard-page-title {
++  color: var(--color-card-foreground);
++  font-family: var(--theme-font-sans);
++  font-size: clamp(1.32rem, 2.6vw, 1.85rem);
++  font-weight: 670;
++  line-height: 1.17;
++  letter-spacing: -.04em;
++  text-transform: none;
++}
++
++.dashboard-header-compact .dashboard-page-title {
++  font-size: clamp(1.12rem, 2vw, 1.45rem);
++}
++
++.dashboard-main {
++  background: radial-gradient(ellipse 58rem 24rem at 80% 0%, color-mix(in srgb, var(--color-primary) 5%, transparent), transparent 90%);
++}
++
++.dashboard-route {
++  width: 100%;
++  max-width: 88rem;
++  margin-inline: auto;
++}
++
++.dashboard-route-wide {
++  max-width: none;
++}
++
++.dashboard-route :where(h2, h3, h4) {
++  font-family: var(--theme-font-sans);
++  letter-spacing: -.018em;
++  text-transform: none;
++}
++
++[data-dashboard-card] {
++  border-color: var(--dashboard-line);
++  border-radius: 1rem;
++  background: var(--color-card);
++  box-shadow: 0 .4rem 1.45rem rgb(0 0 0 / .12);
++}
++
++[data-dashboard-card] > :where(div, header).border-b {
++  border-color: var(--dashboard-line);
++}
++
++[data-dashboard-button] {
++  border-radius: .57rem;
++  font-family: var(--theme-font-sans);
++  font-size: .88rem;
++  line-height: 1.18;
++  font-weight: 640;
++  letter-spacing: normal;
++  text-transform: none;
++  box-shadow: none;
++}
++
++[data-dashboard-button] > .arc-border {
++  display: none;
++}
++
++[data-dashboard-button="primary"]:enabled:not([data-dashboard-danger]) {
++  background: var(--color-primary);
++  color: var(--color-primary-foreground);
++}
++
++[data-dashboard-button="primary"]:enabled:not([data-dashboard-danger]):hover {
++  background: color-mix(in srgb, var(--color-primary) 88%, var(--color-card-foreground));
++}
++
++[data-dashboard-button="outline"]:not([data-dashboard-danger]) {
++  box-shadow: inset 0 0 0 1px var(--color-input);
++}
++
++[data-dashboard-button="outline"]:enabled:not([data-dashboard-danger]):hover,
++[data-dashboard-button="ghost"]:enabled:not([data-dashboard-danger]):hover {
++  background: var(--color-muted);
++}
++
++[data-dashboard-button]:focus-visible,
++.dashboard-route :where(input, select, textarea:not(.xterm-helper-textarea), [role="combobox"]):focus-visible,
++[role="dialog"] :where(input, select, textarea, [role="combobox"]):focus-visible {
++  outline: var(--dashboard-focus);
++  outline-offset: 2px;
++}
++
++[data-dashboard-badge] {
++  border-radius: .42rem;
++  font-family: var(--theme-font-sans);
++  letter-spacing: .01em;
++  text-transform: none;
++}
++
++:is(.dashboard-route, [role="dialog"]) :where(
++  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]),
++  textarea:not(.xterm-helper-textarea), select, [role="combobox"]
++) {
++  border-radius: .55rem;
++  font-family: var(--theme-font-sans);
++}
++
++:is(.dashboard-route, [role="dialog"]) :where([role="listbox"], [role="menu"]) {
++  border-radius: .65rem;
++  border-color: var(--dashboard-line);
++}
++
++:is(.dashboard-route, [role="dialog"]) :where([role="option"], [role="menuitem"]):focus-visible {
++  outline: var(--dashboard-focus);
++  outline-offset: -2px;
++}
++
++.dashboard-route table {
++  font-variant-numeric: tabular-nums;
++}
++
++.dashboard-route thead {
++  background: var(--dashboard-raised);
++}
++
++.dashboard-route thead :where(th) {
++  font-family: var(--theme-font-sans);
++  letter-spacing: normal;
++  text-transform: none;
++}
++
++.dashboard-route tbody tr:hover {
++  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
++}
++
++.dashboard-modal,
++[data-slot="dialog-content"],
++[role="dialog"] > .bg-card {
++  border-color: var(--dashboard-line);
++  border-radius: 1rem;
++}
++
++[role="dialog"] :where(h2, h3) {
++  font-family: var(--theme-font-sans);
++  letter-spacing: -.018em;
++  text-transform: none;
++}
++
++.dashboard-terminal,
++.dashboard-docs {
++  border: 1px solid var(--dashboard-line);
++  border-radius: .85rem;
++}
++
++.dashboard-log-output {
++  background: var(--background-base);
++}
++
++@media (min-width: 40rem) {
++  .dashboard-header:not(.dashboard-header-compact) {
++    height: auto;
++    min-height: 3.9rem;
++    overflow: visible;
++  }
++
++  .dashboard-header:not(.dashboard-header-compact) > div {
++    min-height: 3.9rem;
++  }
++}
++
++.dashboard-route [role="radiogroup"]:has(> button[role="radio"]) {
++  gap: .12rem;
++  padding: .16rem;
++  border-color: var(--dashboard-line);
++  border-radius: .63rem;
++  background: var(--color-card);
++}
++
++.dashboard-route [role="radiogroup"] > button[role="radio"] {
++  border: 0;
++  border-radius: .43rem;
++  font-family: var(--theme-font-sans);
++  letter-spacing: normal;
++}
++
++.dashboard-route [role="radiogroup"] > button[aria-checked="true"] {
++  background: var(--color-accent);
++  color: var(--color-accent-foreground);
++  font-weight: 650;
++}
++
++:is(.dashboard-route, .dashboard-header, [role="dialog"]) button[role="switch"],
++:is(.dashboard-route, .dashboard-header, [role="dialog"]) button[role="switch"] > span {
++  border-radius: 999px;
++}
++
++:is(.dashboard-route, .dashboard-header, [role="dialog"]) button[role="switch"][aria-checked="true"] {
++  border-color: var(--color-primary);
++  background: var(--color-accent);
++}
++
++:is(.dashboard-route, .dashboard-header, [role="dialog"]) button[role="switch"][aria-checked="true"] > span {
++  background: var(--color-primary);
++}
+diff --git a/web/src/themes/presets.ts b/web/src/themes/presets.ts
+index 7645521c97..27de2c0f21 100644
+--- a/web/src/themes/presets.ts
++++ b/web/src/themes/presets.ts
+@@ -1,5 +1,6 @@
+ import { parseColor, THEME_PRESET_PALETTES, type ThemePresetPalette } from "@hermes/shared";
+ import type { DashboardTheme, ThemePalette, ThemeTypography, ThemeLayout } from "./types";
++import hermesOrangeStyles from "./hermes-orange.css?raw";
+ 
+ /**
+  * Built-in dashboard themes.
+@@ -105,53 +106,7 @@ export const defaultTheme: DashboardTheme = {
+   componentStyles: {
+     sidebar: { background: "#1b1715" },
+   },
+-  customCSS: `
+-    :root {
+-      --font-rules-compressed: var(--theme-font-sans);
+-      --font-rules-expanded: var(--theme-font-sans);
+-    }
+-    #app-sidebar .dashboard-brand-icon {
+-      display: grid;
+-      flex: none;
+-      place-items: center;
+-      width: 2rem;
+-      height: 2rem;
+-      border-radius: .62rem;
+-      color: #26140a;
+-      background: #ff9a5b;
+-    }
+-    #app-sidebar .dashboard-brand-icon svg {
+-      width: 1.08rem;
+-      height: 1.08rem;
+-    }
+-    #app-sidebar .dashboard-wordmark {
+-      color: #f7eae1;
+-      font-family: var(--theme-font-sans);
+-      font-size: 1rem;
+-      line-height: 1.2;
+-      letter-spacing: -.02em;
+-      white-space: nowrap;
+-      text-transform: none;
+-    }
+-    #app-sidebar .dashboard-wordmark br {
+-      display: none;
+-    }
+-    #app-sidebar nav a {
+-      margin-inline: .4rem;
+-      padding-inline: .8rem;
+-      border-radius: .6rem;
+-      letter-spacing: normal;
+-      text-transform: none;
+-    }
+-    #app-sidebar nav a[aria-current="page"] {
+-      background: #38271e;
+-      color: #ffac7c;
+-      font-weight: 620;
+-    }
+-    #app-sidebar nav a[aria-current="page"] > span:last-child {
+-      display: none;
+-    }
+-  `,
++  customCSS: hermesOrangeStyles,
+   terminalBackground: "#100e0d",
+ };
+ 
+-- 
+2.56.1.windows.1
+
